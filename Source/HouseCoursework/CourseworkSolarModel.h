@@ -17,14 +17,33 @@ struct FCourseworkSolarFlow
 };
 struct FCourseworkSolarMeter
 {
+    static constexpr int32 ApplianceSlots=4;
     double Seconds=0,Generation=0,Load=0,SelfUse=0,Import=0,Export=0;
-    void Add(const FCourseworkSolarFlow& Flow,double SimulationSeconds)
+    double Lighting=0;
+    double Appliances[ApplianceSlots]={0,0,0,0};
+    void Reset()
+    {
+        Seconds=Generation=Load=SelfUse=Import=Export=Lighting=0;
+        for(double& Value:Appliances)Value=0;
+    }
+    void Add(const FCourseworkSolarFlow& Flow,double SimulationSeconds,double LightingWatts=0,const double* ApplianceWatts=nullptr,int32 ApplianceCount=0)
     {
         if(!FMath::IsFinite(SimulationSeconds)||SimulationSeconds<=0)return;
         Seconds+=SimulationSeconds;const double K=SimulationSeconds/3600000.;
         Generation+=Flow.Generation*K;Load+=Flow.Load*K;SelfUse+=Flow.SelfUse*K;
         Import+=Flow.Import*K;Export+=Flow.Export*K;
+        const double SafeLight=FMath::IsFinite(LightingWatts)?FMath::Max(0.,LightingWatts):0.;
+        Lighting+=SafeLight*K;
+        const int32 Count=ApplianceWatts?FMath::Clamp(ApplianceCount,0,ApplianceSlots):0;
+        for(int32 I=0;I<Count;++I)
+        {
+            const double SafeApp=FMath::IsFinite(ApplianceWatts[I])?FMath::Max(0.,ApplianceWatts[I]):0.;
+            Appliances[I]+=SafeApp*K;
+        }
     }
+    double GetApplianceKWh(int32 Index)const{return (Index>=0&&Index<ApplianceSlots)?Appliances[Index]:0.;}
+    double GetAppliancesTotalKWh()const{double Sum=0;for(double Value:Appliances)Sum+=Value;return Sum;}
+    double GetBreakdownTotalKWh()const{return Lighting+GetAppliancesTotalKWh();}
 };
 namespace CourseworkSolar
 {

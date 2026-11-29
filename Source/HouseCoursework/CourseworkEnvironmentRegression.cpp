@@ -5,6 +5,8 @@
 #include "Components/PointLightComponent.h"
 #include "Components/BoxComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/PostProcessVolume.h"
+#include "HAL/IConsoleManager.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -21,6 +23,68 @@
 void ACourseworkHUD::TickEnvironmentRegression()
 {
     if(!bLightingReady)return;
+    if(TestMode==TEXT("shadow_compare"))
+    {
+        struct FShadowRun{int32 Stage=0;double At=0;TWeakObjectPtr<APostProcessVolume> FixedExp;};static FShadowRun S;
+        auto* PC=GetOwningPlayerController();auto* Player=Cast<ACharacter>(PC->GetPawn());
+        const double Now=GetWorld()->GetRealTimeSeconds();
+        auto Place=[&](FVector Position,FVector Focus,float FixedEV){
+            Player->SetActorLocation(Position,false,nullptr,ETeleportType::TeleportPhysics);
+            PC->SetControlRotation((Focus-Player->GetPawnViewLocation()).Rotation());
+            PC->PlayerCameraManager->UpdateCamera(0);
+            if(auto* V=S.FixedExp.Get()){V->Settings.AutoExposureMinBrightness=FixedEV;V->Settings.AutoExposureMaxBrightness=FixedEV;}
+        };
+        auto Shot=[&](const TCHAR* Name){FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots/")+Name,true,false);};
+        if(TestCase<0)
+        {
+            TestCase=0;S=FShadowRun();S.At=Now;SetPanel(0);SetSmartLightingScene(0);ResetKitchenAlarm();RestoreEnergyComparison();
+            InitializeTimeOfDay();SetTimeFlowing(false);SetDaylightHour(12);Daylight->Snap(12);
+            Weather.Initialize(2471,false);Weather.Choose(0);Weather.Advance(11,0,false,false);SetAllRoomLighting(true);
+            auto* V=GetWorld()->SpawnActor<APostProcessVolume>();V->bUnbound=true;V->Priority=300;V->BlendWeight=1.f;
+            V->Settings.bOverride_AutoExposureMethod=true;V->Settings.AutoExposureMethod=AEM_Histogram;
+            V->Settings.bOverride_AutoExposureMinBrightness=true;V->Settings.AutoExposureMinBrightness=0.6f;
+            V->Settings.bOverride_AutoExposureMaxBrightness=true;V->Settings.AutoExposureMaxBrightness=0.6f;
+            V->Settings.bOverride_AutoExposureBias=true;V->Settings.AutoExposureBias=0.f;
+            S.FixedExp=V;
+            Player->GetCharacterMovement()->StopMovementImmediately();Player->GetCharacterMovement()->DisableMovement();Player->SetActorEnableCollision(false);
+            Place(FVector(-2060,9760,160),FVector(-2340,9910,115),0.6f);
+            return;
+        }
+        const double Delay=S.Stage==0?3.0:1.2;
+        if(Now-S.At<Delay)return;S.At=Now;
+        switch(S.Stage++)
+        {
+        case 0:Shot(TEXT("ShadowAB_01_indoor_living_resident.png"));break;
+        case 1:Place(FVector(-1970,9560,160),FVector(-1720,9380,125),0.6f);break;
+        case 2:Shot(TEXT("ShadowAB_02_indoor_kitchen_furniture.png"));break;
+        case 3:Place(FVector(-1460,11800,165),FVector(-1500,11180,-10),1.5f);break;
+        case 4:Shot(TEXT("ShadowAB_03_outdoor_porch_railings_veg.png"));break;
+        case 5:Place(FVector(-1470,11620,162),FVector(-1500,11050,30),1.5f);break;
+        case 6:Shot(TEXT("ShadowAB_04_move_out_1.png"));break;
+        case 7:Place(FVector(-1480,11440,158),FVector(-1500,11050,30),1.5f);break;
+        case 8:Shot(TEXT("ShadowAB_05_move_out_2.png"));break;
+        case 9:Place(FVector(-1490,11260,155),FVector(-1500,11050,30),1.5f);break;
+        case 10:Shot(TEXT("ShadowAB_06_move_out_3.png"));break;
+        case 11:Place(FVector(-1980,9620,160),FVector(-2340,9910,115),0.6f);break;
+        case 12:Shot(TEXT("ShadowAB_07_move_in_1.png"));break;
+        case 13:Place(FVector(-2080,9730,160),FVector(-2340,9910,115),0.6f);break;
+        case 14:Shot(TEXT("ShadowAB_08_move_in_2.png"));break;
+        case 15:Place(FVector(-2180,9840,160),FVector(-2340,9910,115),0.6f);break;
+        case 16:Shot(TEXT("ShadowAB_09_move_in_3.png"));break;
+        default:
+        {
+            auto CVarVal=[](const TCHAR* N){auto* V=IConsoleManager::Get().FindConsoleVariable(N);return V?V->GetFloat():-1.f;};
+            const FString Report=FString::Printf(
+                TEXT("{\"legacy_shadows\":%s,\"hour\":%.2f,\"weather\":\"clear\",\"fixed_exposure\":true,\"cvars\":{\"r.Shadow.MaxResolution\":%.1f,\"r.Shadow.MaxCSMResolution\":%.1f,\"r.Shadow.CSM.MaxCascades\":%.1f,\"r.Shadow.RadiusThreshold\":%.3f},\"checks\":[{\"case\":\"shadow_compare_completed\",\"passed\":true}]}"),
+                FParse::Param(FCommandLine::Get(),TEXT("HouseLegacyShadows"))?TEXT("true"):TEXT("false"),GetDaylightHour(),
+                CVarVal(TEXT("r.Shadow.MaxResolution")),CVarVal(TEXT("r.Shadow.MaxCSMResolution")),CVarVal(TEXT("r.Shadow.CSM.MaxCascades")),CVarVal(TEXT("r.Shadow.RadiusThreshold")));
+            FFileHelper::SaveStringToFile(Report,*(FPaths::ProjectSavedDir()/TEXT("ShadowCompare.json")));
+            if(auto* V=S.FixedExp.Get())V->Destroy();
+            TestMode.Empty();QuitApplication();return;
+        }
+        }
+        return;
+    }
     struct FRun{int32 Step=0;double At=0;TWeakObjectPtr<UStaticMeshComponent> Door;TWeakObjectPtr<AActor> Blocker;};
     static FRun R;
     auto* PC=GetOwningPlayerController();auto* Player=Cast<ACharacter>(PC->GetPawn());

@@ -16,7 +16,7 @@ void ACourseworkHUD::InitializeFireSpread()
  auto* Rig=GetWorld()->SpawnActor<AActor>();
  for(int32 I=0;I<2;I++)
  {
-  auto* Light=NewObject<UPointLightComponent>(Rig);Rig->AddInstanceComponent(Light);Light->SetMobility(EComponentMobility::Movable);Light->SetLightColor(FLinearColor(1,.19f,.025f));Light->SetCastShadows(false);Light->SetAttenuationRadius(220);Light->SetIntensity(0);Light->RegisterComponent();Light->SetWorldLocation(AlarmLocation+Offsets[I]+FVector(-25,0,20));SpreadLights.Add(Light);
+  auto* Light=NewObject<UPointLightComponent>(Rig);Rig->AddInstanceComponent(Light);Light->SetMobility(EComponentMobility::Movable);Light->SetLightColor(FLinearColor(1,.19f,.025f));Light->SetCastShadows(false);Light->SetAttenuationRadius(220);Light->MaxDrawDistance=850.f;Light->MaxDistanceFadeRange=150.f;Light->SetIntensity(0);Light->RegisterComponent();Light->SetWorldLocation(AlarmLocation+Offsets[I]+FVector(-25,0,20));SpreadLights.Add(Light);
  }
  SpreadSmoke=UGameplayStatics::SpawnEmitterAtLocation(GetWorld(),SafetySmokeTemplate,AlarmLocation+FVector(-45,0,45),FRotator::ZeroRotator,FVector(.01f),false,EPSCPoolMethod::None,false);
  if(SpreadSmoke){if(SafetySmokeMaterial)SpreadSmoke->SetMaterial(0,SafetySmokeMaterial);SpreadSmoke->SetComponentTickEnabled(false);}

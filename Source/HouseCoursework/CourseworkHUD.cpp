@@ -60,6 +60,34 @@ void ACourseworkHUD::BeginPlay()
                 History->SetWithCurrentPriority(150.f);
                 UE_LOG(LogTemp,Display,TEXT("RENDER_HISTORY capped original=%.1f current=%.1f"),OriginalTsrHistoryPercentage,History->GetFloat());
             }
+    // Epic ShadowQuality@3 allocates 2048px local/CSM shadow maps (~190 MB
+    // CubeShadowDepthZ across 21 movable room fixtures) and 0.01 radius culling.
+    // Note: UE 5.3 ShadowQuality@2 (High) uses 1024/2048/4/0.04. The values below
+    // (512/1024/3/0.04) are a custom lower shadow budget trading local shadow
+    // sharpness, CSM cascade count, and small-prop shadows (<4% screen radius)
+    // for GPU headroom on integrated GPUs. Preserves all light CastShadows flags,
+    // screen/output resolution, TSR, and explicit user overrides.
+    if(!FParse::Param(FCommandLine::Get(),TEXT("HouseLegacyShadows")))
+    {
+        auto CapCVar=[this](const TCHAR* Name,float Limit,bool bCapUpper)
+        {
+            if(auto* CVar=IConsoleManager::Get().FindConsoleVariable(Name))
+            {
+                const uint32 Priority=uint32(CVar->GetFlags())&ECVF_SetByMask;
+                const float Current=CVar->GetFloat();
+                if(Priority<=ECVF_SetByScalability&&((bCapUpper&&Current>Limit)||(!bCapUpper&&Current<Limit)))
+                {
+                    CVar->SetWithCurrentPriority(Limit);
+                    SavedRenderCVars.Add({Name,Current,Limit,Priority});
+                    UE_LOG(LogTemp,Display,TEXT("RENDER_SHADOWS capped %s original=%.3f current=%.3f"),Name,Current,CVar->GetFloat());
+                }
+            }
+        };
+        CapCVar(TEXT("r.Shadow.MaxResolution"),512.f,true);
+        CapCVar(TEXT("r.Shadow.MaxCSMResolution"),1024.f,true);
+        CapCVar(TEXT("r.Shadow.CSM.MaxCascades"),3.f,true);
+        CapCVar(TEXT("r.Shadow.RadiusThreshold"),0.04f,false);
+    }
     auto* PC = GetOwningPlayerController();
     if (!PC) return;
     FString StartupTest;FParse::Value(FCommandLine::Get(),TEXT("HouseTest="),StartupTest);
@@ -192,6 +220,14 @@ void ACourseworkHUD::EndPlay(const EEndPlayReason::Type Reason)
                 History->SetWithCurrentPriority(OriginalTsrHistoryPercentage);
                 UE_LOG(LogTemp,Display,TEXT("RENDER_HISTORY restored value=%.1f"),History->GetFloat());
             }
+    for(const FSavedRenderCVar& Saved:SavedRenderCVars)
+        if(auto* CVar=IConsoleManager::Get().FindConsoleVariable(Saved.Name))
+            if(FMath::IsNearlyEqual(CVar->GetFloat(),Saved.Applied)&&(uint32(CVar->GetFlags())&ECVF_SetByMask)==Saved.Priority)
+            {
+                CVar->SetWithCurrentPriority(Saved.Original);
+                UE_LOG(LogTemp,Display,TEXT("RENDER_SHADOWS restored %s value=%.3f"),Saved.Name,CVar->GetFloat());
+            }
+    SavedRenderCVars.Empty();
     Super::EndPlay(Reason);
 }
 
@@ -509,7 +545,7 @@ void ACourseworkHUD::QuitApplication()
 
 void ACourseworkHUD::TickAcceptanceTest()
 {
-    if(TestMode==TEXT("environment_regression")){TickEnvironmentRegression();return;}
+    if(TestMode==TEXT("environment_regression")||TestMode==TEXT("shadow_compare")){TickEnvironmentRegression();return;}
     if(TestMode==TEXT("smart_lighting")){TickSmartLightingAcceptance();return;}
     if(TestMode==TEXT("gait_preview")){TickGaitPreview();return;}
     if(TestMode==TEXT("fire_spread")){TickFireSpreadAcceptance();return;}

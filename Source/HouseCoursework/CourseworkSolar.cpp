@@ -60,6 +60,22 @@ bool ACourseworkHUD::IsEnergySuspended()const
 {
     return !bLightingReady||!IsDaylightActive()||bStartupCover||IsTimeSuspended();
 }
+bool ACourseworkHUD::ResetEnergyMeter()
+{
+    if(IsEnergySuspended())return false;
+    SolarMeter.Reset();
+    UE_LOG(LogTemp,Display,TEXT("ENERGY_METER_RESET hour=%.3f"),GetDaylightHour());
+    return true;
+}
+FString ACourseworkHUD::GetEnergyDurationText()const
+{
+    const int64 TotalMinutes=FMath::FloorToInt64(FMath::Max(0.,SolarMeter.Seconds)/60.);
+    const int64 Hours=TotalMinutes/60;
+    const int64 Minutes=TotalMinutes%60;
+    if(Hours>0&&Minutes>0)return FString::Printf(TEXT("模拟 %lld 小时 %lld 分"),Hours,Minutes);
+    if(Hours>0)return FString::Printf(TEXT("模拟 %lld 小时"),Hours);
+    return FString::Printf(TEXT("模拟 %lld 分"),Minutes);
+}
 void ACourseworkHUD::TickSolar(float DeltaSeconds)
 {
     if(!bLightingReady)return;
@@ -69,9 +85,20 @@ void ACourseworkHUD::TickSolar(float DeltaSeconds)
         const FVector ToSun=-Daylight->GetSunRotation().Vector();
         for(const auto& Panel:SolarPanels)Power+=CourseworkSolar::Power(ToSun,Panel.Normal,360.,Weather.Direct(),Weather.Diffuse());
     }
-    SolarFlow=FCourseworkSolarFlow::Balance(Power,GetHouseholdWatts());
+    // Sample lighting and all registered appliances once on this frame so
+    // instantaneous flow, total meter, and per-item meters share one snapshot.
+    const double LightingW=FMath::Max(0.,double(GetTotalWatts()));
+    double ApplianceW[FCourseworkSolarMeter::ApplianceSlots]={0,0,0,0};
+    const int32 AppCount=FMath::Min(Appliances.Num(),FCourseworkSolarMeter::ApplianceSlots);
+    double ApplianceTotalW=0;
+    for(int32 I=0;I<AppCount;++I)
+    {
+        ApplianceW[I]=FMath::Max(0.,double(GetAppliancePower(I)));
+        ApplianceTotalW+=ApplianceW[I];
+    }
+    SolarFlow=FCourseworkSolarFlow::Balance(Power,LightingW+ApplianceTotalW);
     // Fixed solar time still consumes energy. Seeking supplies no elapsed time.
     // DeltaSeconds follows game time; native pause policy additionally gates it.
     if(!IsEnergySuspended()&&FMath::IsFinite(DeltaSeconds)&&DeltaSeconds>0)
-        SolarMeter.Add(SolarFlow,double(DeltaSeconds)*1440./Clock.DayMinutes);
+        SolarMeter.Add(SolarFlow,double(DeltaSeconds)*1440./Clock.DayMinutes,LightingW,ApplianceW,AppCount);
 }

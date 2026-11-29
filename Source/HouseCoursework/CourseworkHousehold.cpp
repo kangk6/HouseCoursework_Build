@@ -99,7 +99,7 @@ float ACourseworkHUD::GetRoomDemandWatts(int32 Room)const{float W=GetRoomWatts(R
 bool ACourseworkHUD::ToggleAppliance(int32 I)
 {
     if(!Appliances.IsValidIndex(I)||IsSafetyDrillRunning())return false;
-    Appliances[I].On=!Appliances[I].On;TickHousehold(0);
+    Appliances[I].On=!Appliances[I].On;TickHousehold(0);TickSolar(0);
     UE_LOG(LogTemp,Display,TEXT("APPLIANCE_ACTION name=%s on=%d watts=%.1f"),*Appliances[I].Name,Appliances[I].On,GetAppliancePower(I));return true;
 }
 bool ACourseworkHUD::SetApplianceTarget(const FHitResult& Hit)
@@ -121,7 +121,7 @@ void ACourseworkHUD::TickHousehold(float Dt)
     if(Daylight)Daylight->SetWeather(Weather.Cover,Weather.Direct(),Weather.Diffuse(),Weather.Daylight());
     if(!RainEffect&&Weather.Rain>.001f)RainEffect=GetWorld()->SpawnActor<ACourseworkRain>();
     if(RainEffect)RainEffect->Update(Weather.Rain,Dt,Daylight&&Daylight->IsActive()?FMath::SmoothStep(0.f,15.f,Daylight->GetRenderedElevation()):0.f);
-    if(!IsEnergySuspended()&&Dt>0)ApplianceSeconds+=SimSeconds;
+    if(!IsEnergySuspended()&&FMath::IsFinite(Dt)&&Dt>0)ApplianceSeconds+=SimSeconds;
     for(auto& D:Appliances)if(auto* M=D.Screen.Get()){M->SetScalarParameterValue(TEXT("EmmisivePower"),D.On?.8f:0.f);M->SetScalarParameterValue(TEXT("Brightness"),D.On?1.f:0.f);}
 }
 void ACourseworkHUD::RestoreHousehold()

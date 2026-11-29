@@ -31,6 +31,8 @@ private:
     struct FWetParameter{FName Name;float Original;bool Roughness;};
     struct FWetSurface{TWeakObjectPtr<class UStaticMeshComponent> Mesh;int32 Slot=0,MaterialIndex=0;TArray<FWetParameter> Parameters;bool Road=false;};
     TArray<FColumn> Columns;
+    TMap<FIntPoint,FColumn> ColumnCache;
+    TArray<FTransform> StreakTransforms;
     TArray<FSurfaceSplash> SplashPool;
     TArray<FWetSurface> WetSurfaces;
     UPROPERTY() TArray<TObjectPtr<class UMaterialInterface>> OriginalSurfaces;

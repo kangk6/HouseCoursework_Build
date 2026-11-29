@@ -99,8 +99,14 @@ public:
         if(Mode==8)
         {
             Add(850,119,965,169,520);Add(975,119,1090,169,521);
-            if(Owner->GetEnergyPage()==0){for(int32 I=0;I<CourseworkRooms::Count;++I)Add(52,CourseworkRooms::RowY(I),246,CourseworkRooms::RowY(I)+62,110+CourseworkRooms::DisplayOrder[I]);Add(1300,738,1505,782,503);Add(787,525,1007,554,506);}
-            else if(!Owner->IsSafetyDrillRunning())for(int32 I=0;I<Owner->GetApplianceCount();++I)Add(1300,300+100*I,1505,356+100*I,800+I);
+            if(Owner->GetEnergyPage()==0)
+            {
+                for(int32 I=0;I<CourseworkRooms::Count;++I)Add(52,CourseworkRooms::RowY(I),246,CourseworkRooms::RowY(I)+62,110+CourseworkRooms::DisplayOrder[I]);
+                Add(900,314,1072,354,506);
+                if(!Owner->IsEnergySuspended())Add(414,736,524,780,522);
+                Add(1330,736,1510,780,503);
+            }
+            else if(!Owner->IsSafetyDrillRunning())for(int32 I=0;I<Owner->GetApplianceCount();++I)Add(1300,248+108*I,1505,304+108*I,800+I);
         }
         if(Mode==9){Add(48,195,246,242,640);Add(48,247,246,294,641);Add(48,299,246,346,642);}
         if(Mode==9&&Owner->GetComfortPage()==1){for(int32 I=0;I<CourseworkRooms::Count;++I)Add(52,360+46*I,246,404+46*I,110+CourseworkRooms::DisplayOrder[I]);if(!Owner->IsSafetyDrillRunning()){Add(1050,552,1380,608,652);Add(1300,119,1516,169,653);if(Owner->GetRoomWindowCount(Room)>0){Add(300,552,550,608,650);Add(566,552,816,608,651);Add(300,686,550,738,654);}}}
@@ -148,6 +154,7 @@ public:
         else if(A>=630&&A<=632){SyncTimeDraft();const float Minutes[]={6,24,60};DraftMinutes=Minutes[A-630];}
         else if(A==621)Owner->ObserveDaylight();
         else if(A==520||A==521)Owner->SelectEnergyPage(A-520);
+        else if(A==522)Owner->ResetEnergyMeter();
         else if(A>=800&&A<820)Owner->ToggleAppliance(A-800);
         else if(A==860)Owner->ToggleAutomaticWeather();
         else if(A>=861&&A<=864)Owner->ChooseWeather(A-861);
@@ -362,6 +369,28 @@ public:
         else if(Mode==8)
         {
             Box(272,110,1270,686,FLinearColor(.010f,.014f,.019f,.92f));
+            const FLinearColor Green(.53f,.73f,.61f),Idle(.27f,.30f,.32f),Track(.30f,.33f,.35f,.42f),HistoryBar(.78f,.74f,.64f,.92f),Divider(.30f,.32f,.33f,.42f);
+            auto RightText=[&](float RightX,float Y,const FString& Str,int32 Size,FLinearColor C,bool Number=false){
+                const float W=Measure->Measure(Str,FontFor(Size,false,Number)).X;
+                Text(RightX-W,Y,Str,Size,C,false,Number);
+            };
+            auto MetricReadout=[&](float X,float Y,const FString& Value,const FString& Unit,int32 ValSize,int32 UnitSize,FLinearColor ValColor){
+                const auto NF=FontFor(ValSize,false,true),UF=FontFor(UnitSize,false,true);
+                const float NW=Measure->Measure(Value,NF).X;
+                const FVector2D NI=InkBounds(Value,NF),UI=InkBounds(Unit,UF);
+                Text(X,Y,Value,ValSize,ValColor,false,true);
+                Text(X+NW+10.f,Y+NI.Y-UI.Y,Unit,UnitSize,Muted,false,true);
+            };
+            auto PairReadout=[&](float AnchorX,float Y,const FString& Label,const FString& Value,const FString& Unit,FLinearColor LabelColor,FLinearColor ValColor,bool AlignRight){
+                const auto LF=FontFor(15),VF=FontFor(17,false,true),UF=FontFor(13,false,true);
+                const float LW=Measure->Measure(Label,LF).X,VW=Measure->Measure(Value,VF).X,UW=Measure->Measure(Unit,UF).X;
+                const float Gap1=10.f,Gap2=6.f,Total=LW+Gap1+VW+Gap2+UW;
+                const float X=AlignRight?(AnchorX-Total):AnchorX;
+                const FVector2D LI=InkBounds(Label,LF),VI=InkBounds(Value,VF),UI=InkBounds(Unit,UF);
+                Text(X,Y,Label,15,LabelColor);
+                Text(X+LW+Gap1,Y+LI.Y-VI.Y,Value,17,ValColor,false,true);
+                Text(X+LW+Gap1+VW+Gap2,Y+LI.Y-UI.Y,Unit,13,Muted,false,true);
+            };
             if(Owner->GetEnergyPage()==0)for(int32 I=0;I<CourseworkRooms::Count;++I)
             {
                 const int32 ID=CourseworkRooms::DisplayOrder[I];const float Y=CourseworkRooms::RowY(I);const bool Selected=ID==Room;
@@ -370,83 +399,108 @@ public:
                 Text(116,Y+34,FString::Printf(TEXT("%s  %.1f W"),CourseworkRooms::Get(ID).Floor,Owner->GetRoomDemandWatts(ID)),12,Selected?Ink:Muted);
                 if(Owner->GetRoomDemandWatts(ID)>0)Box(232,Y+28,3,6,Selected?Ink:Gold);
             }
-            Text(300,125,TEXT("家庭能源"),34,Ivory,true);
+            Text(308,120,TEXT("家庭能源"),34,Ivory,true);
             for(int32 I=0;I<2;++I){const float X=850+125.f*I;const bool Active=Owner->GetEnergyPage()==I;CenterText(FSlateRect(X,119,X+115,169),I?TEXT("家电"):TEXT("总览"),18,Active?Ivory:Muted);if(Active)Box(X+12,172,91,2,Gold);}
+            const int32 Minutes=FMath::FloorToInt(Owner->GetDaylightHour()*60)%1440;
+            const FString ClockStr=FString::Printf(TEXT("%02d:%02d  %s"),Minutes/60,Minutes%60,Owner->IsTimeFlowing()?TEXT("流动"):TEXT("固定"));
+            const float ClockW=Measure->Measure(ClockStr,FontFor(17)).X;
+            RightText(1506,138,ClockStr,17,Muted);
+            if(Owner->IsEnergySuspended())RightText(1506-ClockW-26.f,140,TEXT("累计已暂停"),15,Gold);
+            const auto& Flow=Owner->GetSolarFlow();const auto& Meter=Owner->GetSolarMeter();
             if(Owner->GetEnergyPage()==0)
             {
-            const auto& Flow=Owner->GetSolarFlow();const auto& Meter=Owner->GetSolarMeter();
-            const FLinearColor Green(.53f,.73f,.61f),Idle(.27f,.30f,.32f);
-            const int32 Minutes=FMath::FloorToInt(Owner->GetDaylightHour()*60)%1440;
-            Text(1170,147,FString::Printf(TEXT("%02d:%02d  %s"),Minutes/60,Minutes%60,Owner->IsTimeFlowing()?TEXT("流动"):TEXT("固定")),18,Muted);
-            Text(300,232,Owner->IsSolarReady()?FString::Printf(TEXT("装机 %.2f kWp"),Owner->GetSolarRatedWatts()/1000.):TEXT("光伏设备未就绪"),17,Owner->IsSolarReady()?Muted:Gold);
-            Text(793,232,FString::Printf(TEXT("照明 %.0f W    家电 %.0f W"),Owner->GetTotalWatts(),Owner->GetApplianceWatts()),15,Muted);
-            auto FlowLine=[&](TArray<FVector2D> Path,double Watts,FLinearColor C)
-            {
-                Line(Path,Watts>.01?FLinearColor(C.R,C.G,C.B,.45f):Idle,1.4f);
-                if(Watts<=.01)return;
-                const double Phase=FMath::Fmod(Meter.Seconds/60.*FMath::Clamp(18.+Watts*.018,18.,50.),48.);
-                double Offset=0;
-                for(int32 I=1;I<Path.Num();++I)
+                Text(308,208,Owner->IsSolarReady()?FString::Printf(TEXT("装机 %.2f kWp"),Owner->GetSolarRatedWatts()/1000.):TEXT("光伏设备未就绪"),15,Owner->IsSolarReady()?Muted:Gold);
+                const FString SplitStr=FString::Printf(TEXT("照明 %.0f W    家电 %.0f W"),Owner->GetTotalWatts(),Owner->GetApplianceWatts());
+                const float SplitW=Measure->Measure(SplitStr,FontFor(15)).X;
+                Text(897-SplitW*.5f,208,SplitStr,15,Muted);
+                auto FlowLine=[&](TArray<FVector2D> Path,double Watts,FLinearColor C)
                 {
-                    const FVector2D A=Path[I-1],D=Path[I]-A,Dir=D.GetSafeNormal(),Side(-Dir.Y,Dir.X);
-                    const double Length=D.Size();
-                    for(double T=Phase-FMath::FloorToDouble((Phase-Offset)/48.)*48.-Offset;T<Length-7;T+=48.)
-                        if(T>7){const FVector2D P=A+Dir*T;Line({P-Dir*6-Side*4,P,P-Dir*6+Side*4},C,1.5f);}
-                    Offset+=Length;
+                    Line(Path,Watts>.01?FLinearColor(C.R,C.G,C.B,.52f):Idle,1.6f);
+                    if(Watts<=.01)return;
+                    const double Phase=FMath::Fmod(Meter.Seconds/60.*FMath::Clamp(18.+Watts*.018,18.,50.),48.);
+                    double Offset=0;
+                    for(int32 I=1;I<Path.Num();++I)
+                    {
+                        const FVector2D A=Path[I-1],D=Path[I]-A,Dir=D.GetSafeNormal(),Side(-Dir.Y,Dir.X);
+                        const double Length=D.Size();
+                        for(double T=Phase-FMath::FloorToDouble((Phase-Offset)/48.)*48.-Offset;T<Length-7;T+=48.)
+                            if(T>7){const FVector2D P=A+Dir*T;Line({P-Dir*6-Side*4,P,P-Dir*6+Side*4},C,1.6f);}
+                        Offset+=Length;
+                    }
+                };
+                const bool Exporting=Flow.Export>.01,Importing=Flow.Import>.01;
+                const FVector2D Bus(897,262);
+                FlowLine({{468,308},{468,262},Bus},Flow.Generation,Green);
+                if(Exporting)FlowLine({Bus,{1326,262},{1326,308}},Flow.Export,Green);
+                else FlowLine({{1326,308},{1326,262},Bus},Flow.Import,Gold);
+                FlowLine({Bus,{897,308}},Flow.Load,Ivory);
+                Box(893,258,8,8,Flow.Load+Flow.Export>.01?Ivory:Idle);
+                const FLinearColor GridColor=Exporting?Green:Importing?Gold:Muted;
+                Box(356,326,3,86,Green);
+                Text(374,324,TEXT("屋顶光伏"),16,Muted);
+                MetricReadout(374,356,FString::Printf(TEXT("%.0f"),Flow.Generation),TEXT("W"),44,17,Green);
+                Box(760,326,3,86,Ivory);
+                Text(778,324,TEXT("住宅用电"),16,Muted);
+                RightText(1066,324,FString::Printf(TEXT("%s照明  →"),CourseworkRooms::Get(Room).Name),15,Hover==506?Gold:Ivory);
+                MetricReadout(778,356,FString::Printf(TEXT("%.1f"),Flow.Load),TEXT("W"),44,17,Ivory);
+                Box(1190,326,3,86,Exporting?Green:Importing?Gold:Idle);
+                Text(1208,324,TEXT("电网"),16,Muted);
+                RightText(1456,324,Exporting?TEXT("余电输出"):Importing?TEXT("电网补电"):TEXT("无交换"),15,GridColor);
+                MetricReadout(1208,356,FString::Printf(TEXT("%.0f"),Exporting?Flow.Export:Flow.Import),TEXT("W"),44,17,GridColor);
+                Line({{308,442},{1506,442}},Divider);
+                Text(308,464,TEXT("本次累计"),16,Muted);
+                RightText(820,466,Owner->GetEnergyDurationText(),15,Muted);
+                MetricReadout(308,496,FString::Printf(TEXT("%.3f"),Meter.Load),TEXT("kWh"),42,17,Ivory);
+                Box(308,570,512,10,Track);
+                if(Meter.Load>1e-9)
+                {
+                    const float SelfW=FMath::Clamp(float(Meter.SelfUse/Meter.Load),0.f,1.f)*512.f;
+                    const float ImpW=FMath::Clamp(float(Meter.Import/Meter.Load),0.f,1.f)*512.f;
+                    if(SelfW>.5f)Box(308,570,SelfW,10,Green);
+                    if(ImpW>.5f)Box(308+SelfW,570,FMath::Min(ImpW,512.f-SelfW),10,Gold);
                 }
-            };
-            const bool Exporting=Flow.Export>.01;
-            const FVector2D Bus(897,288);
-            FlowLine({{568,375},{655,375},{655,288},Bus},Flow.Generation,Green);
-            if(Exporting)FlowLine({Bus,{1120,288},{1120,375},{1207,375}},Flow.Export,Green);
-            else FlowLine({{1207,375},{1120,375},{1120,288},Bus},Flow.Import,Gold);
-            FlowLine({Bus,{897,365}},Flow.Load,Ivory);
-            Box(893,284,8,8,Flow.Load+Flow.Export>.01?Ivory:Idle);
-            const float Centers[]={458,897,1317};
-            const TCHAR* Names[]={TEXT("屋顶光伏"),TEXT("住宅用电"),TEXT("电网")};
-            for(int32 I=0;I<3;++I)
-            {
-                const float X=Centers[I];const float Y=I==1?365:315;Rect(X-110,Y,220,I==1?70:120,I==0?Green:Muted);
-                CenterText(FSlateRect(X-110,Y,X+110,Y+(I==1?70:120)),Names[I],24,Ivory);
-            }
-            auto PowerReadout=[&](float Center,const FString& Value,FLinearColor C)
-            {
-                const auto NF=FontFor(48,false,true),UF=FontFor(18,false,true);
-                const float NW=Measure->Measure(Value,NF).X,UW=Measure->Measure(TEXT("W"),UF).X;
-                const float X=Center-(NW+12+UW)*.5f;
-                const FVector2D NI=InkBounds(Value,NF),UI=InkBounds(TEXT("W"),UF);
-                Text(X,460,Value,48,C,false,true);Text(X+NW+12,460+NI.Y-UI.Y,TEXT("W"),18,Muted,false,true);
-            };
-            PowerReadout(458,FString::Printf(TEXT("%.0f"),Flow.Generation),Green);
-            PowerReadout(897,FString::Printf(TEXT("%.1f"),Flow.Load),Ivory);
-            PowerReadout(1317,FString::Printf(TEXT("%.0f"),Exporting?Flow.Export:Flow.Import),Exporting?Green:Gold);
-            CenterText(FSlateRect(787,525,1007,554),FString::Printf(TEXT("%s照明  →"),CourseworkRooms::Get(Room).Name),15,Hover==506?Gold:Ivory);
-            CenterText(FSlateRect(1207,525,1427,554),Exporting?TEXT("余电输出"):Flow.Import>.01?TEXT("电网补电"):TEXT("无需交换"),15,Muted);
-            Line({{300,585},{1505,585}},FLinearColor(.3f,.32f,.33f,.45f));
-            Text(300,609,TEXT("本次累计"),16,Muted);
-            if(Owner->IsEnergySuspended())Text(1370,609,TEXT("累计已暂停"),14,Gold);
-            const TCHAR* Labels[]={TEXT("太阳能供电"),TEXT("电网供电"),TEXT("余电上网")};
-            const double Values[]={Meter.SelfUse,Meter.Import,Meter.Export};
-            for(int32 I=0;I<3;++I){const float X=300+410.f*I;Text(X,660,Labels[I],16,Muted);Text(X+145,651,FString::Printf(TEXT("%.3f"),Values[I]),29,I==1?Ivory:Green,false,true);Text(X+265,667,TEXT("度"),14,Muted);}
-            Text(300,751,TEXT("模拟估算"),13,Muted);
-            Text(1300,751,TEXT("楼层用电分布  →"),16,Owner->IsSafetyDrillRunning()?Muted:Hover==503?Gold:Ivory);
-
+                PairReadout(308,592,TEXT("光伏自用"),FString::Printf(TEXT("%.3f"),Meter.SelfUse),TEXT("kWh"),Green,Green,false);
+                PairReadout(820,592,TEXT("电网供电"),FString::Printf(TEXT("%.3f"),Meter.Import),TEXT("kWh"),Gold,Gold,true);
+                Line({{308,642},{820,642}},Divider);
+                PairReadout(308,658,TEXT("余电上网"),FString::Printf(TEXT("%.3f"),Meter.Export),TEXT("kWh"),Muted,Green,false);
+                PairReadout(820,658,TEXT("光伏发电"),FString::Printf(TEXT("%.3f"),Meter.Generation),TEXT("kWh"),Muted,Ivory,true);
+                Text(886,464,TEXT("分项累计"),16,Muted);
+                RightText(1506,466,TEXT("kWh"),14,Muted,true);
+                for(int32 I=0;I<1+FCourseworkSolarMeter::ApplianceSlots;++I)
+                {
+                    const float Y=502+40.f*I;
+                    const FString ItemName=I==0?TEXT("照明"):Owner->GetApplianceName(I-1);
+                    const double ItemKWh=I==0?Meter.Lighting:Meter.GetApplianceKWh(I-1);
+                    const float Ratio=Meter.Load>1e-9?FMath::Clamp(float(ItemKWh/Meter.Load),0.f,1.f):0.f;
+                    Text(886,Y,ItemName,16,Ivory);
+                    Box(1004,Y+10,404,8,Track);
+                    if(Ratio*404.f>.5f)Box(1004,Y+10,Ratio*404.f,8,HistoryBar);
+                    RightText(1506,Y+1,FString::Printf(TEXT("%.3f"),ItemKWh),17,ItemKWh>1e-9?Ivory:Muted,true);
+                }
+                Line({{308,726},{1506,726}},Divider);
+                Text(308,746,TEXT("模拟估算"),14,Muted);
+                const bool CanReset=!Owner->IsEnergySuspended();
+                Text(424,745,TEXT("重置统计"),16,!CanReset?Muted:Hover==522?Gold:Ivory);
+                RightText(1506,745,TEXT("楼层用电分布  →"),16,Owner->IsSafetyDrillRunning()?Muted:Hover==503?Gold:Ivory);
             }
             else
             {
                 for(int32 I=0;I<Owner->GetApplianceCount();++I)
                 {
-                    const float Y=300+100.f*I;const bool On=Owner->IsApplianceOn(I),Locked=Owner->IsSafetyDrillRunning();
-                    Text(300,Y,Owner->GetApplianceName(I),24,Ivory);
-                    Text(300,Y+39,CourseworkRooms::Get(Owner->GetApplianceRoom(I)).Floor,13,Muted);
-                    Text(750,Y+10,Owner->GetApplianceStatus(I),18,On?Gold:Muted);
-                    Text(1010,Y+3,FString::Printf(TEXT("%.0f W"),Owner->GetAppliancePower(I)),26,Ivory,false,true);
-                    Rect(1300,Y,205,56,!Locked&&Hover==800+I?Gold:Muted);CenterText(FSlateRect(1300,Y,1505,Y+56),On?TEXT("关闭电源"):TEXT("接通电源"),17,Locked?Muted:Ivory);
-                    Line({{300,Y+78},{1505,Y+78}},FLinearColor(.3f,.32f,.33f,.25f));
+                    const float Y=248+108.f*I;const bool On=Owner->IsApplianceOn(I),Locked=Owner->IsSafetyDrillRunning();
+                    Text(308,Y,Owner->GetApplianceName(I),24,Ivory);
+                    Text(308,Y+38,CourseworkRooms::Get(Owner->GetApplianceRoom(I)).Floor,13,Muted);
+                    Text(580,Y+12,Owner->GetApplianceStatus(I),18,On?Gold:Muted);
+                    RightText(912,Y+5,FString::Printf(TEXT("%.0f W"),Owner->GetAppliancePower(I)),26,Ivory,true);
+                    PairReadout(1240,Y+14,TEXT("累计"),FString::Printf(TEXT("%.3f"),Meter.GetApplianceKWh(I)),TEXT("kWh"),Muted,Ivory,true);
+                    Rect(1300,Y,205,56,!Locked&&Hover==800+I?Gold:Muted);
+                    CenterText(FSlateRect(1300,Y,1505,Y+56),On?TEXT("关闭电源"):TEXT("接通电源"),17,Locked?Muted:Ivory);
+                    Line({{308,Y+82},{1506,Y+82}},FLinearColor(.3f,.32f,.33f,.25f));
                 }
-                Text(300,751,TEXT("模拟估算"),13,Muted);
+                Line({{308,726},{1506,726}},Divider);
+                Text(308,746,TEXT("模拟估算"),14,Muted);
+                RightText(1506,746,TEXT("统计范围：九分区照明与四台已接入家电"),14,Muted);
             }
-
         }
         else if(Mode==7)
         {

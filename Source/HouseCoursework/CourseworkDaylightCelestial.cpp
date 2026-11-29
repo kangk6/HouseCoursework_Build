@@ -11,8 +11,9 @@ void ACourseworkDaylight::UpdateCelestial(float SolarElevation,float Cloud)
  CelestialStarAmount=PreviewWeight*FMath::SmoothStep(3.f,14.f,-SolarElevation)*Clear;
  const FVector SunDirection=-Sun->GetForwardVector(),MoonDirection=-SunDirection;
  Moon->SetWorldRotation((-MoonDirection).Rotation());
- Moon->SetIntensity(.12f*CelestialMoonAmount*FMath::SmoothStep(0.f,20.f,-SolarElevation));
- Moon->SetLightColor(FLinearColor(.72f,.8f,1.f));Moon->SetVisibility(true);
+ const float MoonIntensity=.12f*CelestialMoonAmount*FMath::SmoothStep(0.f,20.f,-SolarElevation);
+ Moon->SetIntensity(MoonIntensity);
+ Moon->SetLightColor(FLinearColor(.72f,.8f,1.f));Moon->SetVisibility(MoonIntensity>0.f);
  const FLinearColor SunTint=FMath::Lerp(FLinearColor(1,.38f,.12f),FLinearColor(1,.95f,.8f),FMath::Clamp(SolarElevation/35.f,0.f,1.f));
  for(const auto& S:WeatherSkies)if(auto* M=S.Material.Get())
  {

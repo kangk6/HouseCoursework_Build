@@ -47,6 +47,7 @@ void ACourseworkHUD::InitializeSafety()
     auto* FireRig=GetWorld()->SpawnActor<AActor>();
     SafetyFireLight=NewObject<UPointLightComponent>(FireRig);SafetyFireLight->SetMobility(EComponentMobility::Movable);
     SafetyFireLight->SetLightColor(FLinearColor(1.f,.23f,.035f));SafetyFireLight->SetAttenuationRadius(270);SafetyFireLight->SetCastShadows(true);
+    SafetyFireLight->MaxDrawDistance=950.f;SafetyFireLight->MaxDistanceFadeRange=180.f;
     SafetyFireLight->SetIntensity(0);SafetyFireLight->RegisterComponent();SafetyFireLight->SetWorldLocation(AlarmLocation+FVector(-35,0,35));
     auto* HeatingRig=GetWorld()->SpawnActor<AActor>();
     SafetyHeatLight=NewObject<UPointLightComponent>(HeatingRig);SafetyHeatLight->SetMobility(EComponentMobility::Movable);

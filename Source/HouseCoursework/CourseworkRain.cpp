@@ -51,18 +51,24 @@ void ACourseworkRain::Initialize()
 }
 void ACourseworkRain::BuildColumns(FVector Position)
 {
-    Center=FVector(FMath::GridSnap(Position.X,200.),FMath::GridSnap(Position.Y,200.),0);Columns.Empty();FRandomStream R(8129);
+    // Cache static roof/ground occluder hits by world grid cell (cleared in EndPlay)
+    // so crossing the 4m snap boundary only traces newly entered cells.
+    Center=FVector(FMath::GridSnap(Position.X,200.),FMath::GridSnap(Position.Y,200.),0);Columns.Reset(24*24);
     FCollisionQueryParams Q(SCENE_QUERY_STAT(RainRoof),true);Q.bReturnFaceIndex=true;Q.AddIgnoredActor(this);if(auto* P=UGameplayStatics::GetPlayerPawn(this,0))Q.AddIgnoredActor(P);
+    const int32 BaseX=FMath::RoundToInt(Center.X/100.0)-12,BaseY=FMath::RoundToInt(Center.Y/100.0)-12;
+    const float Slant=Legacy?0:.06f;
     for(int32 Y=0;Y<24;++Y)for(int32 X=0;X<24;++X)
     {
-        FColumn C;C.Position=Center+FVector((X-11.5)*100+R.FRandRange(-40,40),(Y-11.5)*100+R.FRandRange(-40,40),0);
-        const float Slant=Legacy?0:.06f;
+        const FIntPoint Key(BaseX+X,BaseY+Y);
+        if(const FColumn* Cached=ColumnCache.Find(Key)){Columns.Add(*Cached);continue;}
+        FRandomStream R(int32(HashCombine(GetTypeHash(Key.X),GetTypeHash(Key.Y))^8129u));
+        FColumn C;C.Position=FVector((Key.X+0.5)*100+R.FRandRange(-40,40),(Key.Y+0.5)*100+R.FRandRange(-40,40),0);
         FHitResult H;if(GetWorld()->LineTraceSingleByChannel(H,C.Position+FVector(Slant*3000,0,3000),C.Position-FVector(Slant*500,0,500),ECC_Visibility,Q))
         {
             C.Floor=H.ImpactPoint.Z;C.Impact=H.ImpactPoint;C.Normal=H.ImpactNormal;
             int32 Section=0;if(auto* M=Cast<UStaticMeshComponent>(H.GetComponent()))C.Hard=C.Normal.Z>.45f&&IsHardMaterial(M->GetMaterialFromCollisionFaceIndex(H.FaceIndex,Section));
         }
-        Columns.Add(C);
+        ColumnCache.Add(Key,C);Columns.Add(C);
     }
     for(auto& S:SplashPool)S.Active=false;
 }
@@ -86,21 +92,27 @@ void ACourseworkRain::Update(float Amount,float Dt,float DaylightFactor)
         Sheltered=GetWorld()->LineTraceSingleByChannel(H,View,View+FVector(0,0,3000),ECC_Visibility,Q);
     }
     VisibleDrops=0;
-    if(Amount>.003f)for(int32 I=0;I<Columns.Num();++I)for(int32 J=0;J<5;++J)
+    if(Amount>.003f)
     {
-        const int32 N=I*5+J;const auto& C=Columns[I];const float Length=Legacy?10.f+float(N%13):12.f+float(N%19),Span=1800;
-        const double Falling=FMath::Fmod(double(N)*137.27-Seconds*(900+N%250),double(Span));
-        const float Z=C.Floor+Length+2+float(FMath::Fmod(Falling+Span,double(Span)));
-        const FVector Position=C.Position+FVector(Legacy?0:.06f*Z,0,Z);const float Distance=FVector::Distance(Position,View);
-        const float Fade=Legacy?1:FMath::SmoothStep(45.f,160.f,Distance)*(1-FMath::SmoothStep(1300.f,1850.f,Distance));
-        const bool Visible=Amount>.003f&&float((N*37)%101)/101.f<Amount&&Fade>.001f;
-        const float Width=Visible?(Legacy?.45f:FMath::Lerp(.55f,1.25f,FMath::Clamp(Distance/1600,0.f,1.f)))*FMath::Clamp(Amount*4,0.f,1.f)*Fade:0;
-        const FVector Axis=FVector(.06f,0,1).GetSafeNormal(),Right=FVector::CrossProduct(Axis,View-Position).GetSafeNormal(SMALL_NUMBER,FVector::XAxisVector);
-        const FQuat Rotation=Legacy?FQuat::Identity:FRotationMatrix::MakeFromXY(Right,Axis).ToQuat();
-        const FTransform T(Rotation,Position,Legacy?FVector(Width/100,Width/100,Visible?Length/100:0):FVector(Width/100,Visible?Length/100:0,1));
-        Streaks->UpdateInstanceTransform(N,T,false,false,true);VisibleDrops+=Visible?1:0;
+        StreakTransforms.SetNumUninitialized(Columns.Num()*5);
+        const FVector Axis=FVector(.06f,0,1).GetSafeNormal();
+        for(int32 I=0;I<Columns.Num();++I)for(int32 J=0;J<5;++J)
+        {
+            const int32 N=I*5+J;const auto& C=Columns[I];const float Length=Legacy?10.f+float(N%13):12.f+float(N%19),Span=1800;
+            const double Falling=FMath::Fmod(double(N)*137.27-Seconds*(900+N%250),double(Span));
+            const float Z=C.Floor+Length+2+float(FMath::Fmod(Falling+Span,double(Span)));
+            const FVector Position=C.Position+FVector(Legacy?0:.06f*Z,0,Z);const float Distance=FVector::Distance(Position,View);
+            const float Fade=Legacy?1:FMath::SmoothStep(45.f,160.f,Distance)*(1-FMath::SmoothStep(1300.f,1850.f,Distance));
+            const bool Visible=float((N*37)%101)/101.f<Amount&&Fade>.001f;
+            const float Width=Visible?(Legacy?.45f:FMath::Lerp(.55f,1.25f,FMath::Clamp(Distance/1600,0.f,1.f)))*FMath::Clamp(Amount*4,0.f,1.f)*Fade:0;
+            const FVector Right=FVector::CrossProduct(Axis,View-Position).GetSafeNormal(SMALL_NUMBER,FVector::XAxisVector);
+            const FQuat Rotation=Legacy?FQuat::Identity:FRotationMatrix::MakeFromXY(Right,Axis).ToQuat();
+            StreakTransforms[N]=FTransform(Rotation,Position,Legacy?FVector(Width/100,Width/100,Visible?Length/100:0):FVector(Width/100,Visible?Length/100:0,1));
+            VisibleDrops+=Visible?1:0;
+        }
+        if(VisibleDrops>0)Streaks->BatchUpdateInstancesTransforms(0,StreakTransforms,false,true,true);
     }
-    if(VisibleDrops>0)Streaks->MarkRenderStateDirty();Streaks->SetVisibility(VisibleDrops>0);
+    Streaks->SetVisibility(VisibleDrops>0);
     if(!Legacy)UpdateSplashes(Amount,Paused?0:Dt,View);
     // Roof attenuation changes smoothly; fire keeps its alarm intelligible.
     const float Target=Paused?0:Amount*(Sheltered?.10f:.40f);AudioGain=FMath::FInterpTo(AudioGain,Target,FMath::Max(Dt,Paused?.05f:0.f),2.5f);
@@ -119,4 +131,4 @@ bool ACourseworkRain::CheckRoofClipping()const
     return true;
 }
 void ACourseworkRain::EndPlay(const EEndPlayReason::Type Reason)
-{RestoreDrySurfaces();if(Audio)Audio->Stop();Super::EndPlay(Reason);}
+{ColumnCache.Empty();RestoreDrySurfaces();if(Audio)Audio->Stop();Super::EndPlay(Reason);}

@@ -65,6 +65,10 @@ public:
     void OpenEnergyMap();
     const FCourseworkSolarFlow& GetSolarFlow()const{return SolarFlow;}
     const FCourseworkSolarMeter& GetSolarMeter()const{return SolarMeter;}
+    bool ResetEnergyMeter();
+    double GetLightingEnergyKWh()const{return SolarMeter.Lighting;}
+    double GetApplianceEnergyKWh(int32 Index)const{return SolarMeter.GetApplianceKWh(Index);}
+    FString GetEnergyDurationText()const;
     double GetSolarRatedWatts()const{return SolarPanels.Num()*360.;}
     int32 GetSolarPanelCount()const{return SolarPanels.Num();}
     bool IsSolarReady()const{return SolarPanels.Num()==6;}
@@ -153,6 +157,8 @@ public:
 private:
     float OriginalTsrHistoryPercentage=-1.f;
     uint32 OriginalTsrHistoryPriority=0;
+    struct FSavedRenderCVar { const TCHAR* Name=nullptr; float Original=0.f, Applied=0.f; uint32 Priority=0; };
+    TArray<FSavedRenderCVar> SavedRenderCVars;
     UPROPERTY() TObjectPtr<UCourseworkOverlay> Overlay;
     TMap<TWeakObjectPtr<USceneComponent>, FTransform> ClosedTransforms;
     TMap<TWeakObjectPtr<USceneComponent>, uint32> FurnitureActionRevisions;
