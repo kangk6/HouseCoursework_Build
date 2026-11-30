@@ -390,6 +390,7 @@ private:
     void TickSmartLightingAcceptance();
     void TickNightGuidanceAcceptance();
     void TickCelestialAcceptance();
+    void TickLightingDiagnostic();
 
     void ToggleControls();
     void TogglePause();

@@ -546,6 +546,7 @@ void ACourseworkHUD::QuitApplication()
 void ACourseworkHUD::TickAcceptanceTest()
 {
     if(TestMode==TEXT("environment_regression")||TestMode==TEXT("shadow_compare")){TickEnvironmentRegression();return;}
+    if(TestMode==TEXT("lighting_diag")){TickLightingDiagnostic();return;}
     if(TestMode==TEXT("smart_lighting")){TickSmartLightingAcceptance();return;}
     if(TestMode==TEXT("gait_preview")){TickGaitPreview();return;}
     if(TestMode==TEXT("fire_spread")){TickFireSpreadAcceptance();return;}

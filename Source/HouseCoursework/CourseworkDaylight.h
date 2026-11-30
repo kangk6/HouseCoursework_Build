@@ -34,6 +34,21 @@ public:
     float GetCelestialStarAmount()const{return CelestialStarAmount;}
     float GetMoonIntensity()const;
     bool CheckCelestialParameters()const;
+    float GetPreviewWeight()const{return PreviewWeight;}
+    bool IsAtmosphereVisible()const;
+    bool IsSkyLowerHemisphereBlack()const;
+    FLinearColor GetSkyLowerHemisphereColor()const;
+    FLinearColor GetSkyLightColor()const;
+    float GetWeatherCover()const{return WeatherCover;}
+    float GetWeatherDirect()const{return WeatherDirect;}
+    float GetWeatherDiffuse()const{return WeatherDiffuse;}
+    // Strictly opt-in diagnostic probes; unused during normal gameplay.
+    void SetDiagSkyIntensity(float Value);
+    void ClearDiagSkyIntensity();
+    void SetDiagSkyColor(FLinearColor Color);
+    void ClearDiagSkyColor();
+    void SetDiagSkyLowerHemisphere(bool bBlack,FLinearColor Color);
+    void ClearDiagSkyLowerHemisphere();
     virtual void Tick(float DeltaSeconds)override;
     virtual void EndPlay(const EEndPlayReason::Type Reason)override;
 private:
@@ -68,5 +83,12 @@ private:
     FRenderCommandFence AtmosphereReadyFence;
     uint64 AtmosphereFenceFrame=0;
     bool bAtmosphereFenceStarted=false;
+    bool bDiagSkyIntensityOverride=false;
+    float DiagSkyIntensity=0.08f;
+    bool bDiagSkyColorOverride=false;
+    FLinearColor DiagSkyColor=FLinearColor::White;
+    bool bDiagSkyLowerOverride=false;
+    bool bDiagSkyLowerBlack=true;
+    FLinearColor DiagSkyLowerColor=FLinearColor::Black;
     void UpdateLighting();
 };

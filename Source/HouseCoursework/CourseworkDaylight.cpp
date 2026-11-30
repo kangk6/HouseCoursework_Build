@@ -174,7 +174,10 @@ void ACourseworkDaylight::UpdateLighting()
     // Calibrate the captured dome separately from its visible emissive scale:
     // cloudy illumination is broad sky fill, not weakened wall occlusion.
     Sky->SetIntensity(FMath::Lerp(.08f,.9f*WeatherDiffuse*FMath::Lerp(1.f,3.f,Cloud),DayWeight)*PreviewWeight);
+    if(bDiagSkyIntensityOverride)Sky->SetIntensity(DiagSkyIntensity);
     Sky->SetLightColor(FMath::Lerp(FLinearColor(.35f,.5f,1),FLinearColor(1,.98f,.93f),DayWeight));
+    if(bDiagSkyColorOverride)Sky->SetLightColor(DiagSkyColor);
+    if(bDiagSkyLowerOverride){Sky->bLowerHemisphereIsBlack=bDiagSkyLowerBlack;Sky->LowerHemisphereColor=DiagSkyLowerColor;}
     // Night uses the authored night exposure, sky and fill lights. Previously
     // selecting 21:00 removed those fills and forced daylight exposure to zero,
     // making both household lights and the night guidance almost invisible.
@@ -296,3 +299,23 @@ bool ACourseworkDaylight::UsesRealtimeSky()const{return Sky->IsRealTimeCaptureEn
 
 float ACourseworkDaylight::GetRenderedElevation()const
 {const float Height=float(-GetSunRotation().Vector().Z);return FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(Height,0.f,1.f)));}
+bool ACourseworkDaylight::IsAtmosphereVisible()const{return Atmosphere&&Atmosphere->IsVisible();}
+bool ACourseworkDaylight::IsSkyLowerHemisphereBlack()const{return Sky?Sky->bLowerHemisphereIsBlack:true;}
+FLinearColor ACourseworkDaylight::GetSkyLowerHemisphereColor()const{return Sky?Sky->LowerHemisphereColor:FLinearColor::Black;}
+FLinearColor ACourseworkDaylight::GetSkyLightColor()const{return Sky?Sky->GetLightColor():FLinearColor::Black;}
+void ACourseworkDaylight::SetDiagSkyIntensity(float Value){bDiagSkyIntensityOverride=true;DiagSkyIntensity=Value;if(bActive)UpdateLighting();}
+void ACourseworkDaylight::ClearDiagSkyIntensity(){bDiagSkyIntensityOverride=false;if(bActive)UpdateLighting();}
+void ACourseworkDaylight::SetDiagSkyColor(FLinearColor Color){bDiagSkyColorOverride=true;DiagSkyColor=Color;if(bActive)UpdateLighting();}
+void ACourseworkDaylight::ClearDiagSkyColor(){bDiagSkyColorOverride=false;if(bActive)UpdateLighting();}
+void ACourseworkDaylight::SetDiagSkyLowerHemisphere(bool bBlack,FLinearColor Color)
+{
+    bDiagSkyLowerOverride=true;bDiagSkyLowerBlack=bBlack;DiagSkyLowerColor=Color;
+    if(Sky){Sky->bLowerHemisphereIsBlack=bBlack;Sky->SetLowerHemisphereColor(Color);Sky->MarkRenderStateDirty();}
+    if(bActive)UpdateLighting();
+}
+void ACourseworkDaylight::ClearDiagSkyLowerHemisphere()
+{
+    bDiagSkyLowerOverride=false;bDiagSkyLowerBlack=true;DiagSkyLowerColor=FLinearColor::Black;
+    if(Sky){Sky->bLowerHemisphereIsBlack=true;Sky->SetLowerHemisphereColor(FLinearColor::Black);Sky->MarkRenderStateDirty();}
+    if(bActive)UpdateLighting();
+}
