@@ -71,7 +71,10 @@ void ACourseworkHUD::InitializeRoomLighting()
             // included. Keep the exterior/ground policy, but clear indoor slabs.
             const bool IndoorSlab=Surface->GetStaticMesh()&&Surface->GetStaticMesh()->GetName().StartsWith(TEXT("SM_Floor_"))
                 &&Surface->Bounds.Origin.Z>300&&Surface->Bounds.Origin.Z<650;
-            if(Surface->Bounds.GetBox().Intersect(Interior) && ((Surface->Bounds.BoxExtent.X<400 && Surface->Bounds.BoxExtent.Y<400)||IndoorSlab))
+            // Align only the two main-house triangular gables with the dynamic
+            // exterior wall policy; leave all other roofs, neighbors and fences untouched.
+            const bool MainHouseGable=Geometry->GetName()==TEXT("SM_Roof_C_End_A2_0")||Geometry->GetName()==TEXT("SM_Roof_C_End_A_0");
+            if(MainHouseGable||(Surface->Bounds.GetBox().Intersect(Interior) && ((Surface->Bounds.BoxExtent.X<400 && Surface->Bounds.BoxExtent.Y<400)||IndoorSlab)))
             {
                 for(auto& LOD:Surface->LODData)LOD.MapBuildDataId.Invalidate();
                 Surface->LightmapType=ELightmapType::Default;Surface->IndirectLightingCacheQuality=ILCQ_Off;
@@ -165,6 +168,25 @@ void ACourseworkHUD::InitializeRoomLighting()
                 Light->SetAttenuationRadius(180);Light->SetInnerConeAngle(35);Light->SetOuterConeAngle(65);
                 Light->SetLightColor(FLinearColor(1,.78f,.5f));Light->SetSourceRadius(2);Light->RegisterComponent();
             }
+            // Minimal Room-8 indirect bounce proxies attached directly to their
+            // owning hallway fixtures so manual switching, dimming, smart lighting,
+            // and fire-drill restore stay unified with zero extra rated wattage.
+            if(Name==TEXT("BP_Lamp_E2_ON_2"))
+            {
+                auto* Bounce=NewObject<UPointLightComponent>(*It,TEXT("CourseworkHallBounce_0"));
+                It->AddInstanceComponent(Bounce);Bounce->SetupAttachment(It->GetRootComponent());
+                Bounce->SetMobility(EComponentMobility::Movable);Bounce->SetWorldLocation(FVector(-2065.f,9980.f,470.f));
+                Bounce->IntensityUnits=ELightUnits::Lumens;Bounce->SetIntensity(1.8f);Bounce->SetAttenuationRadius(360.f);
+                Bounce->SetSourceRadius(12.f);Bounce->SetLightColor(FLinearColor(1.f,.78f,.54f));Bounce->RegisterComponent();
+            }
+            if(Name==TEXT("SM_Lamp_E3"))
+            {
+                auto* Bounce=NewObject<UPointLightComponent>(*It,TEXT("CourseworkStairBounce_0"));
+                It->AddInstanceComponent(Bounce);Bounce->SetupAttachment(It->GetRootComponent());
+                Bounce->SetMobility(EComponentMobility::Movable);Bounce->SetWorldLocation(FVector(-2190.f,10220.f,345.f));
+                Bounce->IntensityUnits=ELightUnits::Lumens;Bounce->SetIntensity(1.6f);Bounce->SetAttenuationRadius(340.f);
+                Bounce->SetSourceRadius(12.f);Bounce->SetLightColor(FLinearColor(1.f,.78f,.54f));Bounce->RegisterComponent();
+            }
             TArray<ULightComponent*> Lights;It->GetComponents(Lights);
             for(auto* Light:Lights)
             {
@@ -177,8 +199,9 @@ void ACourseworkHUD::InitializeRoomLighting()
                 // Authored baked scenes use many overlapping fill lights. Keep
                 // dynamic shadows on the key fixtures instead of rendering the
                 // whole house repeatedly for every fill component.
+                const bool BounceProxy=Light->GetName().StartsWith(TEXT("CourseworkHallBounce"))||Light->GetName().StartsWith(TEXT("CourseworkStairBounce"));
                 const bool KeyShadow=Name==TEXT("CourseworkLivingLamp") || Name==TEXT("SM_TableLamp_A_26") || Name==TEXT("SM_TableLamp_A1_32") ||
-                    TwinSconce || LandingLamp || KitchenFloor || KitchenPendant || MasterCeiling ||
+                    TwinSconce || LandingLamp || KitchenFloor || KitchenPendant || MasterCeiling || BounceProxy ||
                     Name==TEXT("PointLight22") || Name==TEXT("PointLight23") ||
                     Name==TEXT("PointLight4_0") || Name==TEXT("SpotLight20") ||
                     Name==TEXT("PointLight27") || Name==TEXT("SpotLight28") ||
@@ -190,7 +213,8 @@ void ACourseworkHUD::InitializeRoomLighting()
                 if(auto* Local=Cast<ULocalLightComponent>(Light))
                 {
                     Local->MaxDrawDistance=1100.f;Local->MaxDistanceFadeRange=200.f;
-                    if(!KeyShadow)Local->SetAttenuationRadius(FMath::Min(Local->AttenuationRadius,350.f));
+                    // Preserve BP_Lamp_E2_ON_2's authored 476 cm hallway reach.
+                    if(!KeyShadow && Name!=TEXT("BP_Lamp_E2_ON_2"))Local->SetAttenuationRadius(FMath::Min(Local->AttenuationRadius,350.f));
                 }
             }
         }
@@ -214,6 +238,10 @@ void ACourseworkHUD::InitializeRoomLighting()
             auto* Dynamic=UMaterialInstanceDynamic::Create(Controlled,Mesh);
             Dynamic->CopyMaterialUniformParameters(Material);
             Dynamic->SetScalarParameterValue(TEXT("CourseworkLightLevel"),1.f);
+            // Stage-3 evidence: tone down only MI_Lamp_E1_Illum shade slots from
+            // 1.277 to 0.35 while preserving CourseworkLightLevel on/off & dimming.
+            if(Original->GetName()==TEXT("MI_Lamp_E1_Illum"))
+                Dynamic->SetScalarParameterValue(TEXT("EmmisivePower"),.35f);
             if(Name==TEXT("SM_Lamp_C1_2"))
             {
                 const FVector Origin=Mesh->GetComponentLocation();

@@ -21,7 +21,7 @@
 
 namespace
 {
-enum class EDiagLightPreset : uint8 { AllOn, HallOff, AllOff };
+enum class EDiagLightPreset : uint8 { AllOn, HallOff, AllOff, HallDim35, SingleRoomOff };
 enum class EDiagAction : uint8
 {
     None,
@@ -61,6 +61,7 @@ struct FDiagCase
     FLinearColor ProbeLowerColor = FLinearColor::Black;
     FString TargetFixture;
     FLinearColor ProbeSkyColor = FLinearColor::White;
+    int32 SingleOffRoom = -1;
 };
 
 struct FEffectiveExposureSnapshot
@@ -246,7 +247,7 @@ void ACourseworkHUD::TickLightingDiagnostic()
         }
     };
 
-    auto ApplyLightPreset = [this](EDiagLightPreset Preset)
+    auto ApplyLightPreset = [this](EDiagLightPreset Preset, int32 SingleOffRoom = -1)
     {
         if (Preset == EDiagLightPreset::AllOn)
         {
@@ -256,18 +257,30 @@ void ACourseworkHUD::TickLightingDiagnostic()
         {
             for (int32 R = 0; R < CourseworkRooms::Count; ++R) SetRoomLighting(R, R != 8, 1.f);
         }
+        else if (Preset == EDiagLightPreset::HallDim35)
+        {
+            for (int32 R = 0; R < CourseworkRooms::Count; ++R) SetRoomLighting(R, true, R == 8 ? 0.35f : 1.f);
+        }
+        else if (Preset == EDiagLightPreset::SingleRoomOff)
+        {
+            for (int32 R = 0; R < CourseworkRooms::Count; ++R) SetRoomLighting(R, R != SingleOffRoom, 1.f);
+        }
         else
         {
             for (int32 R = 0; R < CourseworkRooms::Count; ++R) SetRoomLighting(R, false, 1.f);
         }
     };
 
-    auto VerifyLightPreset = [this](EDiagLightPreset Preset) -> bool
+    auto VerifyLightPreset = [this](EDiagLightPreset Preset, int32 SingleOffRoom = -1) -> bool
     {
         for (int32 R = 0; R < CourseworkRooms::Count; ++R)
         {
-            const bool Expected = (Preset == EDiagLightPreset::AllOn) || (Preset == EDiagLightPreset::HallOff && R != 8);
-            if (IsRoomLightOn(R) != Expected) return false;
+            const bool ExpectedOn = (Preset == EDiagLightPreset::AllOn)
+                || (Preset == EDiagLightPreset::HallDim35)
+                || (Preset == EDiagLightPreset::HallOff && R != 8)
+                || (Preset == EDiagLightPreset::SingleRoomOff && R != SingleOffRoom);
+            if (IsRoomLightOn(R) != ExpectedOn) return false;
+            if (Preset == EDiagLightPreset::HallDim35 && R == 8 && !FMath::IsNearlyEqual(GetRoomBrightness(8), 0.35f, 0.01f)) return false;
         }
         return true;
     };
@@ -363,7 +376,7 @@ void ACourseworkHUD::TickLightingDiagnostic()
     {
         D = FDiagState();
         FParse::Value(FCommandLine::Get(), TEXT("HouseDiagStage="), D.Stage);
-        D.Stage = FMath::Clamp(D.Stage, 1, 3);
+        D.Stage = FMath::Clamp(D.Stage, 1, 4);
         if (!FParse::Value(FCommandLine::Get(), TEXT("HouseDiagOutDir="), D.OutDir) || D.OutDir.IsEmpty())
         {
             D.OutDir = FPaths::ProjectSavedDir() / FString::Printf(TEXT("Acceptance/LightingVisualReview20261129/ValidDiag_Stage%d"), D.Stage);
@@ -501,7 +514,7 @@ void ACourseworkHUD::TickLightingDiagnostic()
             D.Cases.Add({TEXT("S2_stairs_only_pointlight_fixexp"), 21.f, 0, HallStairs, EDiagLightPreset::AllOn, true, EDiagAction::FixtureOnlyPointLight, 0.f, true, FLinearColor::Black, TEXT("SM_Lamp_E3")});
             D.Cases.Add({TEXT("S2_stairs_baseline_defexp"), 21.f, 0, HallStairs, EDiagLightPreset::AllOn, false, EDiagAction::None});
         }
-        else
+        else if (D.Stage == 3)
         {
             // Stage 3: targeted supplements requested after Codex review
             // 1) Correct target BP_Lamp_E2_ON_2 emissive vs real point light separation (HallStairs, 21:00 clear)
@@ -548,6 +561,57 @@ void ACourseworkHUD::TickLightingDiagnostic()
             D.Cases.Add({TEXT("S3_lower_true_0p15_neutralcol_rear_21_rain"), 21.f, 3, RearCorner, EDiagLightPreset::AllOn, true, EDiagAction::ProbeSkyColorAndLower, 0.f, true, Lower15, TEXT(""), NeutralSky});
             D.Cases.Add({TEXT("S3_lower_true_0p15_neutralcol_hall_alloff"), 21.f, 0, HallSconce, EDiagLightPreset::AllOff, true, EDiagAction::ProbeSkyColorAndLower, 0.f, true, Lower15, TEXT(""), NeutralSky});
         }
+        else
+        {
+            // Stage 4: Round-1 before/after visual verification under normal default auto-exposure (AEM_Histogram)
+            const FDiagView FrontGable{TEXT("front_gable"), FVector(-2820.f, 11420.f, 220.f), FVector(-2050.f, 10680.f, 380.f)};
+            const FDiagView ChildRoom{TEXT("child_room"), FVector(-1792.f, 9120.f, 413.f), FVector(-1885.f, 9220.f, 460.f)};
+            const FDiagView StudyRoom{TEXT("study_room"), FVector(-1892.f, 10300.f, 413.f), FVector(-1760.f, 10644.f, 430.f)};
+            const FDiagView Bath2F{TEXT("bath_2f"), FVector(-2395.f, 9620.f, 413.f), FVector(-2170.f, 9610.f, 465.f)};
+            const FDiagView DiningRoom{TEXT("dining_room"), FVector(-2180.f, 10360.f, 150.f), FVector(-2410.f, 10594.f, 235.f)};
+            const FDiagView MasterBedSide{TEXT("master_bedside"), FVector(-2180.f, 9380.f, 413.f), FVector(-2439.f, 9350.f, 405.f)};
+
+            // 1) 4 user night views (21:00 clear) + front gable check
+            D.Cases.Add({TEXT("C4_21_clear_rear_corner"), 21.f, 0, RearCorner, EDiagLightPreset::AllOn, false});
+            D.Cases.Add({TEXT("C4_21_clear_rear_straight"), 21.f, 0, RearStraight, EDiagLightPreset::AllOn, false});
+            D.Cases.Add({TEXT("C4_21_clear_hall2f_sconce"), 21.f, 0, HallSconce, EDiagLightPreset::AllOn, false});
+            D.Cases.Add({TEXT("C4_21_clear_hall2f_stairs"), 21.f, 0, HallStairs, EDiagLightPreset::AllOn, false, EDiagAction::None, 0.f, true, FLinearColor::Black, TEXT("BP_Lamp_E2_ON_2")});
+            D.Cases.Add({TEXT("C4_21_clear_front_gable"), 21.f, 0, FrontGable, EDiagLightPreset::AllOn, false});
+
+            // 2) Clear & Rain at 21:00 & 00:00
+            D.Cases.Add({TEXT("C4_21_rain_rear_corner"), 21.f, 3, RearCorner, EDiagLightPreset::AllOn, false});
+            D.Cases.Add({TEXT("C4_21_rain_rear_straight"), 21.f, 3, RearStraight, EDiagLightPreset::AllOn, false});
+            D.Cases.Add({TEXT("C4_00_clear_rear_corner"), 0.f, 0, RearCorner, EDiagLightPreset::AllOn, false});
+            D.Cases.Add({TEXT("C4_00_rain_rear_corner"), 0.f, 3, RearCorner, EDiagLightPreset::AllOn, false});
+
+            // 3) Dusk & Dawn continuous transition (clear, rear_corner)
+            D.Cases.Add({TEXT("C4_17p75_clear_dusk_rear"), 17.75f, 0, RearCorner, EDiagLightPreset::AllOn, false});
+            D.Cases.Add({TEXT("C4_18p25_clear_twilight_rear"), 18.25f, 0, RearCorner, EDiagLightPreset::AllOn, false});
+            D.Cases.Add({TEXT("C4_19p00_clear_earlynight_rear"), 19.0f, 0, RearCorner, EDiagLightPreset::AllOn, false});
+            D.Cases.Add({TEXT("C4_05p50_clear_predawn_rear"), 5.5f, 0, RearCorner, EDiagLightPreset::AllOn, false});
+            D.Cases.Add({TEXT("C4_06p25_clear_dawn_rear"), 6.25f, 0, RearCorner, EDiagLightPreset::AllOn, false});
+
+            // 4) Hallway dim 35%, hallway OFF, all rooms OFF (21:00 clear)
+            D.Cases.Add({TEXT("C4_hall_dim35_stairs"), 21.f, 0, HallStairs, EDiagLightPreset::HallDim35, false, EDiagAction::None, 0.f, true, FLinearColor::Black, TEXT("BP_Lamp_E2_ON_2")});
+            D.Cases.Add({TEXT("C4_hall_off_stairs"), 21.f, 0, HallStairs, EDiagLightPreset::HallOff, false, EDiagAction::None, 0.f, true, FLinearColor::Black, TEXT("BP_Lamp_E2_ON_2")});
+            D.Cases.Add({TEXT("C4_hall_off_sconce"), 21.f, 0, HallSconce, EDiagLightPreset::HallOff, false});
+            D.Cases.Add({TEXT("C4_alloff_stairs"), 21.f, 0, HallStairs, EDiagLightPreset::AllOff, false});
+            D.Cases.Add({TEXT("C4_alloff_sconce"), 21.f, 0, HallSconce, EDiagLightPreset::AllOff, false});
+            D.Cases.Add({TEXT("C4_alloff_master"), 21.f, 0, MasterBed, EDiagLightPreset::AllOff, false});
+            D.Cases.Add({TEXT("C4_alloff_study"), 21.f, 0, StudyRoom, EDiagLightPreset::AllOff, false});
+
+            // 5) Adjacent lights-OFF rooms while Room 8 is 100% ON (bleed check)
+            D.Cases.Add({TEXT("C4_adj_master_off"), 21.f, 0, MasterBed, EDiagLightPreset::SingleRoomOff, false, EDiagAction::None, 0.f, true, FLinearColor::Black, TEXT(""), FLinearColor::White, 1});
+            D.Cases.Add({TEXT("C4_adj_child_off"), 21.f, 0, ChildRoom, EDiagLightPreset::SingleRoomOff, false, EDiagAction::None, 0.f, true, FLinearColor::Black, TEXT(""), FLinearColor::White, 3});
+            D.Cases.Add({TEXT("C4_adj_study_off"), 21.f, 0, StudyRoom, EDiagLightPreset::SingleRoomOff, false, EDiagAction::None, 0.f, true, FLinearColor::Black, TEXT(""), FLinearColor::White, 4});
+            D.Cases.Add({TEXT("C4_adj_bath2f_off"), 21.f, 0, Bath2F, EDiagLightPreset::SingleRoomOff, false, EDiagAction::None, 0.f, true, FLinearColor::Black, TEXT(""), FLinearColor::White, 6});
+
+            // 6) Other MI_Lamp_E1_Illum fixtures regression (21:00 clear, all ON)
+            D.Cases.Add({TEXT("C4_e1lamp_master_bedside"), 21.f, 0, MasterBedSide, EDiagLightPreset::AllOn, false, EDiagAction::None, 0.f, true, FLinearColor::Black, TEXT("BP_Lamp_C2_ON_2")});
+            D.Cases.Add({TEXT("C4_e1lamp_child_sconce"), 21.f, 0, ChildRoom, EDiagLightPreset::AllOn, false, EDiagAction::None, 0.f, true, FLinearColor::Black, TEXT("BP_Lamp_E2_ON2_5")});
+            D.Cases.Add({TEXT("C4_e1lamp_dining_sconce"), 21.f, 0, DiningRoom, EDiagLightPreset::AllOn, false, EDiagAction::None, 0.f, true, FLinearColor::Black, TEXT("BP_Lamp_E1_ON_2")});
+            D.Cases.Add({TEXT("C4_e1lamp_bath2f_sconce"), 21.f, 0, Bath2F, EDiagLightPreset::AllOn, false, EDiagAction::None, 0.f, true, FLinearColor::Black, TEXT("SM_Lamp_E4")});
+        }
 
         D.Index = 0;
         D.Phase = EDiagPhase::SetupCase;
@@ -592,7 +656,7 @@ void ACourseworkHUD::TickLightingDiagnostic()
         if (Daylight) Daylight->Snap(C.Hour);
 
         // Room lighting preset
-        ApplyLightPreset(C.LightPreset);
+        ApplyLightPreset(C.LightPreset, C.SingleOffRoom);
 
         // Exposure mode (ONE verifiable manual exposure method vs default auto-exposure)
         if (C.bFixedExposure)
@@ -707,7 +771,7 @@ void ACourseworkHUD::TickLightingDiagnostic()
             && Weather.BlendAge >= 9.99
             && Daylight && FMath::IsNearlyEqual(Daylight->GetWeatherCover(), Weather.Cover, 0.01f);
         const bool bModeReady = SmartLightingScene == 0 && !Clock.bRunning;
-        const bool bLightsReady = VerifyLightPreset(C.LightPreset);
+        const bool bLightsReady = VerifyLightPreset(C.LightPreset, C.SingleOffRoom);
         const bool bExpReady = Exp.ShowFlagEyeAdaptation == 1
             && Exp.MethodOverrideCVar == (C.bFixedExposure ? 3 : -1)
             && (!C.bFixedExposure || (Exp.EffectiveMethod == int32(EAutoExposureMethod::AEM_Manual)

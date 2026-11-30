@@ -2,6 +2,8 @@
 
 Unreal Engine 5.3.2 计算机图形学课程项目。当前团队起点为 v0.17.1。
 
+最新待验收改动位于 [`feature/green-energy-metering`](https://github.com/kangk6/HouseCoursework_Build/tree/feature/green-energy-metering)，包括绿色页计量整理与夜间照明修复。`main`保留已发布基线。测试前请确认使用同一分支和资源版本，详见[当前开发进度](Docs/当前开发进度.md)。
+
 公开仓库保存 C++ 源码、配置、工具和资源版本清单。完整 `Content` 资源由组内网盘分发，包括住宅模型、贴图、地图、角色、字体及生成的 UE 资源。
 
 雨效打磨版本需要额外的 `assets-v0.22.0-rain-polish-delta.zip`。已有基础资源的人只需把这个小包放进同一资源包文件夹，关闭UE后重新运行原来的导入脚本，不用重下四个基础ZIP。详见[雨效与湿润](Docs/雨效与湿润.md)。

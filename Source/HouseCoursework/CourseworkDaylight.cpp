@@ -173,9 +173,13 @@ void ACourseworkDaylight::UpdateLighting()
     // independent source. Do not attenuate it a second time with cloud amount.
     // Calibrate the captured dome separately from its visible emissive scale:
     // cloudy illumination is broad sky fill, not weakened wall occlusion.
-    Sky->SetIntensity(FMath::Lerp(.08f,.9f*WeatherDiffuse*FMath::Lerp(1.f,3.f,Cloud),DayWeight)*PreviewWeight);
+    // Round-1 Scheme B night sky calibration: keep black lower hemisphere and
+    // continuous DayWeight transition while replacing double-blue tint (.35,.5,1)
+    // with a neutral-cool night tint and calibrated fog-captured sky intensity.
+    const float NightSkyIntensity=1.2f*FMath::Lerp(1.f,.85f,Cloud);
+    Sky->SetIntensity(FMath::Lerp(NightSkyIntensity,.9f*WeatherDiffuse*FMath::Lerp(1.f,3.f,Cloud),DayWeight)*PreviewWeight);
     if(bDiagSkyIntensityOverride)Sky->SetIntensity(DiagSkyIntensity);
-    Sky->SetLightColor(FMath::Lerp(FLinearColor(.35f,.5f,1),FLinearColor(1,.98f,.93f),DayWeight));
+    Sky->SetLightColor(FMath::Lerp(FLinearColor(.88f,.93f,1.f),FLinearColor(1,.98f,.93f),DayWeight));
     if(bDiagSkyColorOverride)Sky->SetLightColor(DiagSkyColor);
     if(bDiagSkyLowerOverride){Sky->bLowerHemisphereIsBlack=bDiagSkyLowerBlack;Sky->LowerHemisphereColor=DiagSkyLowerColor;}
     // Night uses the authored night exposure, sky and fill lights. Previously
