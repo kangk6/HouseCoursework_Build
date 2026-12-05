@@ -274,6 +274,7 @@ void ACourseworkHUD::ApplySmartLighting()
         if(Glow.Mesh->GetMaterial(Glow.Slot)!=Glow.Material.Get())Glow.Mesh->SetMaterial(Glow.Slot,Glow.Material.Get());
         Glow.Material->SetScalarParameterValue(Glow.Parameter,Glow.Strength*GetSmartFixtureLevel(Glow.Mesh->GetOwner()->GetFName()));
     }
+    for(int32 Room=0;Room<CourseworkRooms::Count;++Room)SyncRoomReflections(Room,GetSmartRoomLevel(Room),.05f);
 }
 
 FString ACourseworkHUD::GetSmartLightingStatus()const

@@ -37,7 +37,8 @@ enum class EDiagAction : uint8
     ProbeSkyColorAndLower,
     FixtureOnlyEmissive,
     FixtureOnlyPointLight,
-    FixtureEmissivePower
+    FixtureEmissivePower,
+    NoReflectionEnv
 };
 
 struct FDiagView
@@ -292,6 +293,7 @@ void ACourseworkHUD::TickLightingDiagnostic()
         else if (C.Action == EDiagAction::NoAO) SetShowFlag(TEXT("AmbientOcclusion"), true);
         else if (C.Action == EDiagAction::NoShadows) SetShowFlag(TEXT("DynamicShadows"), true);
         else if (C.Action == EDiagAction::Unlit) SetShowFlag(TEXT("Lighting"), true);
+        else if (C.Action == EDiagAction::NoReflectionEnv) SetShowFlag(TEXT("ReflectionEnvironment"), true);
         else if (C.Action == EDiagAction::ProbeSkyIntensity)
         {
             if (Daylight) Daylight->ClearDiagSkyIntensity();
@@ -376,7 +378,7 @@ void ACourseworkHUD::TickLightingDiagnostic()
     {
         D = FDiagState();
         FParse::Value(FCommandLine::Get(), TEXT("HouseDiagStage="), D.Stage);
-        D.Stage = FMath::Clamp(D.Stage, 1, 4);
+        D.Stage = FMath::Clamp(D.Stage, 1, 5);
         if (!FParse::Value(FCommandLine::Get(), TEXT("HouseDiagOutDir="), D.OutDir) || D.OutDir.IsEmpty())
         {
             D.OutDir = FPaths::ProjectSavedDir() / FString::Printf(TEXT("Acceptance/LightingVisualReview20261129/ValidDiag_Stage%d"), D.Stage);
@@ -612,6 +614,24 @@ void ACourseworkHUD::TickLightingDiagnostic()
             D.Cases.Add({TEXT("C4_e1lamp_dining_sconce"), 21.f, 0, DiningRoom, EDiagLightPreset::AllOn, false, EDiagAction::None, 0.f, true, FLinearColor::Black, TEXT("BP_Lamp_E1_ON_2")});
             D.Cases.Add({TEXT("C4_e1lamp_bath2f_sconce"), 21.f, 0, Bath2F, EDiagLightPreset::AllOn, false, EDiagAction::None, 0.f, true, FLinearColor::Black, TEXT("SM_Lamp_E4")});
         }
+        if (D.Stage == 5)
+        {
+            D.Cases.Empty();
+            // Stage 5: Exact 2F corridor framed paintings reproduction (COURSEWORK_NAV 3, 00:00)
+            // comparing 100%, 35%, corridor OFF, and all-rooms OFF under identical time/weather/view.
+            const FDiagView CorridorPaintings{TEXT("corridor_paintings"), FVector(-2190.f, 10070.f, 413.f), FVector(-2030.f, 10152.f, 485.f)};
+            // WeatherKind=2 matches manual_visual.log (WEATHER_AUTOMATIC from=1 to=2); also check clear (0).
+            D.Cases.Add({TEXT("S5_00_overcast_paintings_100pct"), 0.f, 2, CorridorPaintings, EDiagLightPreset::AllOn, false});
+            D.Cases.Add({TEXT("S5_00_overcast_paintings_35pct"), 0.f, 2, CorridorPaintings, EDiagLightPreset::HallDim35, false});
+            D.Cases.Add({TEXT("S5_00_overcast_paintings_halloff"), 0.f, 2, CorridorPaintings, EDiagLightPreset::HallOff, false});
+            D.Cases.Add({TEXT("S5_00_overcast_paintings_alloff"), 0.f, 2, CorridorPaintings, EDiagLightPreset::AllOff, false});
+            D.Cases.Add({TEXT("S5_00_overcast_paintings_alloff_noreflenv"), 0.f, 2, CorridorPaintings, EDiagLightPreset::AllOff, false, EDiagAction::NoReflectionEnv});
+            D.Cases.Add({TEXT("S5_00_overcast_paintings_alloff_noskylight"), 0.f, 2, CorridorPaintings, EDiagLightPreset::AllOff, false, EDiagAction::NoSkyLight});
+            D.Cases.Add({TEXT("S5_00_clear_paintings_100pct"), 0.f, 0, CorridorPaintings, EDiagLightPreset::AllOn, false});
+            D.Cases.Add({TEXT("S5_00_clear_paintings_35pct"), 0.f, 0, CorridorPaintings, EDiagLightPreset::HallDim35, false});
+            D.Cases.Add({TEXT("S5_00_clear_paintings_halloff"), 0.f, 0, CorridorPaintings, EDiagLightPreset::HallOff, false});
+            D.Cases.Add({TEXT("S5_00_clear_paintings_alloff"), 0.f, 0, CorridorPaintings, EDiagLightPreset::AllOff, false});
+        }
 
         D.Index = 0;
         D.Phase = EDiagPhase::SetupCase;
@@ -635,6 +655,7 @@ void ACourseworkHUD::TickLightingDiagnostic()
         SetShowFlag(TEXT("AmbientOcclusion"), true);
         SetShowFlag(TEXT("DynamicShadows"), true);
         SetShowFlag(TEXT("Lighting"), true);
+        SetShowFlag(TEXT("ReflectionEnvironment"), true);
         if (Daylight)
         {
             Daylight->ClearDiagSkyIntensity();
@@ -681,6 +702,7 @@ void ACourseworkHUD::TickLightingDiagnostic()
         else if (C.Action == EDiagAction::NoAO) SetShowFlag(TEXT("AmbientOcclusion"), false);
         else if (C.Action == EDiagAction::NoShadows) SetShowFlag(TEXT("DynamicShadows"), false);
         else if (C.Action == EDiagAction::Unlit) SetShowFlag(TEXT("Lighting"), false);
+        else if (C.Action == EDiagAction::NoReflectionEnv) SetShowFlag(TEXT("ReflectionEnvironment"), false);
         else if (C.Action == EDiagAction::ProbeSkyIntensity && Daylight)
         {
             Daylight->SetDiagSkyIntensity(C.ProbeFloat);
@@ -927,6 +949,7 @@ void ACourseworkHUD::TickLightingDiagnostic()
         SetShowFlag(TEXT("AmbientOcclusion"), true);
         SetShowFlag(TEXT("DynamicShadows"), true);
         SetShowFlag(TEXT("Lighting"), true);
+        SetShowFlag(TEXT("ReflectionEnvironment"), true);
         if (Daylight)
         {
             Daylight->ClearDiagSkyIntensity();
@@ -942,6 +965,8 @@ void ACourseworkHUD::TickLightingDiagnostic()
         FFileHelper::SaveStringToFile(Manifest, *ReportPath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
         UE_LOG(LogTemp, Display, TEXT("LIGHTING_DIAG_COMPLETE stage=%d records=%d report=%s"), D.Stage, D.Records.Num(), *ReportPath);
 
+        D.Cases.Empty();
+        D.Records.Empty();
         TestMode.Empty();
         QuitApplication();
     }

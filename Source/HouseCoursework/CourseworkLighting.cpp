@@ -12,6 +12,8 @@
 #include "StaticMeshComponentLODInfo.h"
 #include "Engine/Level.h"
 #include "Engine/PointLight.h"
+#include "Engine/ReflectionCapture.h"
+#include "Components/ReflectionCaptureComponent.h"
 #include "PrecomputedLightVolume.h"
 #include "PrecomputedVolumetricLightmap.h"
 #include "GameFramework/Character.h"
@@ -261,6 +263,32 @@ void ACourseworkHUD::InitializeRoomLighting()
         }
     }
     UE_LOG(LogTemp,Display,TEXT("ROOM_LIGHTING lights=%d glow_parameters=%d"),ControlledLights.Num(),ControlledGlows.Num());
+    // Link interior baked reflection captures to their owning rooms so dimmed
+    // or switched-off rooms do not keep frozen lit-lamp reflections on glossy
+    // surfaces (such as framed painting glass), while preserving 100% lit look.
+    if(!FParse::Param(FCommandLine::Get(),TEXT("HouseLegacyReflectionCaptures")))
+    {
+        const TArray<TArray<FString>> ReflectionMembers={
+            {TEXT("SphereReflectionCapture_1")},
+            {TEXT("SphereReflectionCapture11")},
+            {TEXT("SphereReflectionCapture16_3"),TEXT("SphereReflectionCapture3_7")},
+            {TEXT("SphereReflectionCapture12"),TEXT("SphereReflectionCapture14")},
+            {TEXT("SphereReflectionCapture13")},
+            {TEXT("BoxReflectionCapture_1")},
+            {TEXT("SphereReflectionCapture17")},
+            {TEXT("BoxReflectionCapture21")},
+            {TEXT("SphereReflectionCapture10_0"),TEXT("SphereReflectionCapture2"),TEXT("BoxReflectionCapture7")}
+        };
+        for(TActorIterator<AReflectionCapture> It(GetWorld());It;++It)
+        {
+            const FString Name=It->GetName();
+            int32 Room=INDEX_NONE;
+            for(int32 I=0;I<CourseworkRooms::Count;++I)if(ReflectionMembers[I].Contains(Name)){Room=I;break;}
+            if(Room==INDEX_NONE)continue;
+            if(auto* Capture=It->GetCaptureComponent())ControlledReflections.Add({Capture,Capture->Brightness,Room,1.f});
+        }
+    }
+    UE_LOG(LogTemp,Display,TEXT("ROOM_REFLECTIONS count=%d"),ControlledReflections.Num());
     bLightingReady=true;LoadRoomLighting();
     // Capture night ambient actors only after they and movable window surfaces exist.
     if(TestMode.IsEmpty()||TestMode==TEXT("clock")||TestMode==TEXT("dial")||TestMode==TEXT("startup")||TestMode==TEXT("day_cycle")||TestMode==TEXT("drill_restore")||TestMode==TEXT("solar")||TestMode==TEXT("energy")||(TestMode==TEXT("household_weather")||TestMode==TEXT("linkage")))InitializeTimeOfDay();
@@ -296,9 +324,23 @@ void ACourseworkHUD::SetRoomLighting(int32 Room,bool Enabled,float Brightness)
     for(const auto& Light:ControlledLights)if(Light.Room==Room && Light.Component.IsValid())
     {Light.Component->SetIntensity(Light.Intensity*Factor);Light.Component->SetVisibility(RoomLightOn[Room]);}
     for(const auto& Glow:ControlledGlows)if(Glow.Room==Room && Glow.Material.IsValid()){if(Glow.Mesh.IsValid() && Glow.Mesh->GetMaterial(Glow.Slot)!=Glow.Material.Get())Glow.Mesh->SetMaterial(Glow.Slot,Glow.Material.Get());Glow.Material->SetScalarParameterValue(Glow.Parameter,Glow.Strength*Factor);}
+    SyncRoomReflections(Room,Factor);
     UE_LOG(LogTemp,Display,TEXT("LIGHTING_ACTION room=%d enabled=%d brightness=%.2f lights=%d"),Room,RoomLightOn[Room],Factor,GetRoomLightCount(Room));
     QueueLightingSave();
     if(SmartLightingScene)TickSmartLighting(0);
+}
+void ACourseworkHUD::SyncRoomReflections(int32 Room,float Factor,float MinDelta)
+{
+    Factor=FMath::Clamp(Factor,0.f,1.f);
+    for(auto& Entry:ControlledReflections)
+    {
+        if(Entry.Room!=Room||!Entry.Component.IsValid())continue;
+        const bool CrossingZero=(Factor<=.001f)!=(Entry.AppliedFactor<=.001f);
+        if(!CrossingZero&&FMath::Abs(Entry.AppliedFactor-Factor)<MinDelta)continue;
+        Entry.AppliedFactor=Factor;
+        Entry.Component->Brightness=Entry.Brightness*Factor;
+        Entry.Component->MarkRenderStateDirty();
+    }
 }
 void ACourseworkHUD::ResetRoomLighting(int32 Room){SetRoomLighting(Room,true,1.f);}
 void ACourseworkHUD::TickLightingAcceptance()

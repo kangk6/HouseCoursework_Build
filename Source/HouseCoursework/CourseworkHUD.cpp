@@ -29,6 +29,8 @@
 #include "Animation/BlendSpace1D.h"
 #include "Camera/PlayerCameraManager.h"
 #include "HAL/IConsoleManager.h"
+#include "RenderingThread.h"
+#include "Components/ReflectionCaptureComponent.h"
 
 ACourseworkHUD::ACourseworkHUD()
 {
@@ -228,7 +230,23 @@ void ACourseworkHUD::EndPlay(const EEndPlayReason::Type Reason)
                 UE_LOG(LogTemp,Display,TEXT("RENDER_SHADOWS restored %s value=%.3f"),Saved.Name,CVar->GetFloat());
             }
     SavedRenderCVars.Empty();
+    if (Reason != EEndPlayReason::Quit)
+    {
+        for (const auto& R : ControlledReflections)
+            if (auto* Capture = R.Component.Get())
+            {
+                Capture->Brightness = R.Brightness;
+                Capture->MarkRenderStateDirty();
+            }
+    }
     Super::EndPlay(Reason);
+    if (Reason == EEndPlayReason::Quit)
+    {
+        // Drain queued EndFrameRenderThread work (FCoreDelegates::OnEndFrameRT.Broadcast)
+        // before UGameEngine::PreExit reaches UWorld::CleanupWorld and UEngine::PreExit
+        // (FLandscapeModule::OnEnginePreExit -> OnEndFrameRT.RemoveAll on GameThread).
+        FlushRenderingCommands();
+    }
 }
 
 void ACourseworkHUD::SetPanel(int32 NewPanel)

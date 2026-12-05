@@ -360,8 +360,11 @@ private:
     bool bLightingReady=false,bLightingPersistenceEnabled=false,bLightingDirty=false,bLightingSaveFailed=false,bApplyingLightingSave=false;
     struct FControlledLight { TWeakObjectPtr<class ULightComponent> Component; float Intensity; int32 Room; };
     struct FControlledGlow { TWeakObjectPtr<class UMaterialInstanceDynamic> Material; FName Parameter; float Strength; int32 Room; TWeakObjectPtr<UStaticMeshComponent> Mesh; int32 Slot; };
+    struct FControlledReflection { TWeakObjectPtr<class UReflectionCaptureComponent> Component; float Brightness; int32 Room; float AppliedFactor; };
     TArray<FControlledLight> ControlledLights;
     TArray<FControlledGlow> ControlledGlows;
+    TArray<FControlledReflection> ControlledReflections;
+    void SyncRoomReflections(int32 Room,float Factor,float MinDelta=.02f);
     TArray<bool> RoomLightOn = []{TArray<bool> V;V.Init(true,CourseworkRooms::Count);return V;}();
     TArray<float> RoomBrightness = []{TArray<float> V;V.Init(1.f,CourseworkRooms::Count);return V;}();
     struct FSmartFixture {int32 Room=0;float Level=0,Target=0,Restore=1;};

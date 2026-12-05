@@ -350,6 +350,8 @@ void ACourseworkHUD::TickComprehensiveAcceptance()
             }
             const FString Report=FString::Printf(TEXT("{\"completed\":%s,\"mid_route_teleports\":0,\"screenshots\":%s,\"frames\":%d,\"average_fps\":%.3f,\"max_frame_ms\":%.3f,\"p95_ms\":%.3f,\"p99_ms\":%.3f,\"frames_over_100ms\":%d%s,\"stops\":[%s]}"),Reached?TEXT("true"):TEXT("false"),FParse::Param(FCommandLine::Get(),TEXT("HouseNoRouteScreenshots"))?TEXT("false"):TEXT("true"),AcceptanceFrameTimes.Num(),1000.f*AcceptanceFrameTimes.Num()/FMath::Max(Total,1.f),Max,P95,P99,LongFrames,*AuditFields,*FString::Join(TestResults,TEXT(",")));
             FFileHelper::SaveStringToFile(Report,*(FPaths::ProjectSavedDir()/TEXT("ContinuousRouteAcceptance.json")));
+            Audit.FrameRows.Empty();
+            Audit.Scenario.Empty();
             TestMode.Empty();
             if(!Reached)
             {
