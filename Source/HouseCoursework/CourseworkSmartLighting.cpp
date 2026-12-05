@@ -281,7 +281,7 @@ void ACourseworkHUD::ApplySmartLighting()
     {
         const float Avg=GetSmartRoomLevel(Room),Peak=RoomMax[Room];
         const float ReflFactor=(Avg>.001f||Peak>.001f)?FMath::Clamp(.5f*Avg+.5f*Peak,0.f,1.f):0.f;
-        SyncRoomReflections(Room,ReflFactor,.05f);
+        SyncRoomReflections(Room,ReflFactor,.01f);
     }
 }
 

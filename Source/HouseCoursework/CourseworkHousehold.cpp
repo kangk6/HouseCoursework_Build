@@ -78,6 +78,7 @@ void ACourseworkHUD::InitializeHousehold()
         UE_LOG(LogTemp,Display,TEXT("APPLIANCE_READY name=%s actor=%s rated_w=%.0f"),*Device.Name,*It->GetName(),Device.Watts);
     }
     TickHousehold(0);
+    SyncAllRoomReflections(0.f);
     UE_LOG(LogTemp,Display,TEXT("WEATHER_READY seed=%d automatic=%d"),Weather.Seed,Weather.Automatic);
 }
 

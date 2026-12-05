@@ -1,4 +1,5 @@
 ﻿#include "CourseworkHUD.h"
+#include "CourseworkDaylight.h"
 #include "CourseworkOverlay.h"
 #include "Components/LightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -285,7 +286,16 @@ void ACourseworkHUD::InitializeRoomLighting()
             int32 Room=INDEX_NONE;
             for(int32 I=0;I<CourseworkRooms::Count;++I)if(ReflectionMembers[I].Contains(Name)){Room=I;break;}
             if(Room==INDEX_NONE)continue;
-            if(auto* Capture=It->GetCaptureComponent())ControlledReflections.Add({Capture,Capture->Brightness,Room,1.f});
+            // Per-capture natural daytime ambient floor: windowed rooms and
+            // interior bathrooms retain continuous daylight indoor reflection
+            // when lamps are off, while the windowless 2F corridor capture
+            // (SphereReflectionCapture10_0) goes to 0 so framed paintings stay
+            // free of baked lamp glare at both noon and midnight.
+            float DayFloor=.45f;
+            if(Room==2)DayFloor=.50f;
+            else if(Room==0||Room==5||Room==6)DayFloor=.35f;
+            else if(Room==8)DayFloor=Name==TEXT("BoxReflectionCapture7")?.35f:(Name==TEXT("SphereReflectionCapture2")?.20f:0.f);
+            if(auto* Capture=It->GetCaptureComponent())ControlledReflections.Add({Capture,Capture->Brightness,Room,DayFloor,1.f});
         }
     }
     UE_LOG(LogTemp,Display,TEXT("ROOM_REFLECTIONS count=%d"),ControlledReflections.Num());
@@ -324,28 +334,74 @@ void ACourseworkHUD::SetRoomLighting(int32 Room,bool Enabled,float Brightness)
     for(const auto& Light:ControlledLights)if(Light.Room==Room && Light.Component.IsValid())
     {Light.Component->SetIntensity(Light.Intensity*Factor);Light.Component->SetVisibility(RoomLightOn[Room]);}
     for(const auto& Glow:ControlledGlows)if(Glow.Room==Room && Glow.Material.IsValid()){if(Glow.Mesh.IsValid() && Glow.Mesh->GetMaterial(Glow.Slot)!=Glow.Material.Get())Glow.Mesh->SetMaterial(Glow.Slot,Glow.Material.Get());Glow.Material->SetScalarParameterValue(Glow.Parameter,Glow.Strength*Factor);}
-    SyncRoomReflections(Room,Factor);
+    SyncRoomReflections(Room,Factor,0.f);
     UE_LOG(LogTemp,Display,TEXT("LIGHTING_ACTION room=%d enabled=%d brightness=%.2f lights=%d"),Room,RoomLightOn[Room],Factor,GetRoomLightCount(Room));
     QueueLightingSave();
     if(SmartLightingScene)TickSmartLighting(0);
 }
+float ACourseworkHUD::GetDaylightReflectionBlend()const
+{
+    if(!Daylight||!Daylight->IsActive())return 0.f;
+    const float DayWeight=FMath::SmoothStep(0.f,12.f,Daylight->GetRenderedElevation());
+    const float WeatherEnv=FMath::Lerp(.55f,1.f,FMath::Clamp(Weather.Daylight(),0.f,1.f));
+    return Daylight->GetPreviewWeight()*DayWeight*WeatherEnv;
+}
 void ACourseworkHUD::SyncRoomReflections(int32 Room,float Factor,float MinDelta)
 {
     Factor=FMath::Clamp(Factor,0.f,1.f);
+    // Opt-in diagnostic A/B switch to reproduce Round-3 binary visibility fallback.
+    static const bool bRound3Fallback=FParse::Param(FCommandLine::Get(),TEXT("HouseRound3ReflectionFallback"));
+    if(bRound3Fallback)
+    {
+        for(auto& Entry:ControlledReflections)
+        {
+            if(Entry.Room!=Room||!Entry.Component.IsValid())continue;
+            const bool WantVisible=Factor>.001f;
+            const bool CrossingZero=WantVisible!=(Entry.AppliedFactor>.001f);
+            if(!CrossingZero&&FMath::Abs(Entry.AppliedFactor-Factor)<MinDelta)continue;
+            Entry.AppliedFactor=Factor;
+            Entry.Component->Brightness=Entry.Brightness*Factor;
+            if(Entry.Component->IsVisible()!=WantVisible)Entry.Component->SetVisibility(WantVisible);
+            else Entry.Component->MarkRenderStateDirty();
+        }
+        return;
+    }
+    const float DayEnv=GetDaylightReflectionBlend();
     for(auto& Entry:ControlledReflections)
     {
         if(Entry.Room!=Room||!Entry.Component.IsValid())continue;
-        const bool WantVisible=Factor>.001f;
-        const bool CrossingZero=WantVisible!=(Entry.AppliedFactor>.001f);
-        if(!CrossingZero&&FMath::Abs(Entry.AppliedFactor-Factor)<MinDelta)continue;
-        Entry.AppliedFactor=Factor;
-        Entry.Component->Brightness=Entry.Brightness*Factor;
-        // Hide stale night-baked captures when a room's lights are off so
-        // live SkyLight/SSR reflections remain active on metals, mirrors,
-        // and window-side glass instead of occluding them to pitch black.
-        if(Entry.Component->IsVisible()!=WantVisible)Entry.Component->SetVisibility(WantVisible);
+        const float EnvFloor=Entry.DayFloor*DayEnv;
+        const float Target=FMath::Lerp(EnvFloor,1.f,Factor);
+        const bool AtEndpoint=(Factor<=KINDA_SMALL_NUMBER||Factor>=1.f-KINDA_SMALL_NUMBER)
+            &&!FMath::IsNearlyEqual(Entry.AppliedFactor,Target,KINDA_SMALL_NUMBER);
+        if(!AtEndpoint&&FMath::Abs(Entry.AppliedFactor-Target)<MinDelta)continue;
+        Entry.AppliedFactor=Target;
+        Entry.Component->Brightness=Entry.Brightness*Target;
+        // Keep interior captures continuously visible instead of toggling
+        // Visibility at 0%: hiding a capture drops Sample.a from 1 to 0 in
+        // one step, causing a reverse brightening jump onto SkyLight/neighbor
+        // captures at 1%->0% and a sky-horizon band on interior mirrors.
+        if(!Entry.Component->IsVisible())Entry.Component->SetVisibility(true);
         else Entry.Component->MarkRenderStateDirty();
     }
+}
+void ACourseworkHUD::SyncAllRoomReflections(float MinDelta)
+{
+    if(SmartLightingScene)
+    {
+        float RoomMax[CourseworkRooms::Count]={};
+        for(const auto& Light:ControlledLights)if(auto* C=Light.Component.Get())
+            RoomMax[Light.Room]=FMath::Max(RoomMax[Light.Room],GetSmartFixtureLevel(C->GetOwner()->GetFName()));
+        for(int32 Room=0;Room<CourseworkRooms::Count;++Room)
+        {
+            const float Avg=GetSmartRoomLevel(Room),Peak=RoomMax[Room];
+            const float ReflFactor=(Avg>.001f||Peak>.001f)?FMath::Clamp(.5f*Avg+.5f*Peak,0.f,1.f):0.f;
+            SyncRoomReflections(Room,ReflFactor,MinDelta);
+        }
+        return;
+    }
+    for(int32 Room=0;Room<CourseworkRooms::Count;++Room)
+        SyncRoomReflections(Room,RoomLightOn[Room]?RoomBrightness[Room]:0.f,MinDelta);
 }
 void ACourseworkHUD::ResetRoomLighting(int32 Room){SetRoomLighting(Room,true,1.f);}
 void ACourseworkHUD::TickLightingAcceptance()

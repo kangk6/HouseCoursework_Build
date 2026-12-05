@@ -1,6 +1,7 @@
 #include "CourseworkHUD.h"
 #include "CourseworkDaylight.h"
 #include "Components/LightComponent.h"
+#include "Components/ReflectionCaptureComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/PostProcessVolume.h"
@@ -21,7 +22,7 @@
 
 namespace
 {
-enum class EDiagLightPreset : uint8 { AllOn, HallOff, AllOff, HallDim35, SingleRoomOff };
+enum class EDiagLightPreset : uint8 { AllOn, HallOff, AllOff, HallDim35, SingleRoomOff, SingleRoomLevel };
 enum class EDiagAction : uint8
 {
     None,
@@ -41,7 +42,8 @@ enum class EDiagAction : uint8
     NoReflectionEnv,
     SmartNightPartial,
     SmartNightAuto,
-    SmartReadingPartial
+    SmartReadingPartial,
+    SmartFadeStep
 };
 
 struct FDiagView
@@ -66,6 +68,7 @@ struct FDiagCase
     FString TargetFixture;
     FLinearColor ProbeSkyColor = FLinearColor::White;
     int32 SingleOffRoom = -1;
+    float SingleRoomLevel = 1.f;
 };
 
 struct FEffectiveExposureSnapshot
@@ -251,7 +254,7 @@ void ACourseworkHUD::TickLightingDiagnostic()
         }
     };
 
-    auto ApplyLightPreset = [this](EDiagLightPreset Preset, int32 SingleOffRoom = -1)
+    auto ApplyLightPreset = [this](EDiagLightPreset Preset, int32 SingleOffRoom = -1, float SingleRoomLevel = 1.f)
     {
         if (Preset == EDiagLightPreset::AllOn)
         {
@@ -269,18 +272,41 @@ void ACourseworkHUD::TickLightingDiagnostic()
         {
             for (int32 R = 0; R < CourseworkRooms::Count; ++R) SetRoomLighting(R, R != SingleOffRoom, 1.f);
         }
+        else if (Preset == EDiagLightPreset::SingleRoomLevel)
+        {
+            for (int32 R = 0; R < CourseworkRooms::Count; ++R)
+            {
+                if (R == SingleOffRoom)
+                {
+                    const bool On = SingleRoomLevel > 0.0001f;
+                    SetRoomLighting(R, On, On ? SingleRoomLevel : 0.f);
+                }
+                else
+                {
+                    SetRoomLighting(R, true, 1.f);
+                }
+            }
+        }
         else
         {
             for (int32 R = 0; R < CourseworkRooms::Count; ++R) SetRoomLighting(R, false, 1.f);
         }
     };
 
-    auto VerifyLightPreset = [this](EDiagLightPreset Preset, int32 SingleOffRoom = -1) -> bool
+    auto VerifyLightPreset = [this](EDiagLightPreset Preset, int32 SingleOffRoom = -1, float SingleRoomLevel = 1.f) -> bool
     {
         for (int32 R = 0; R < CourseworkRooms::Count; ++R)
         {
+            if (Preset == EDiagLightPreset::SingleRoomLevel && R == SingleOffRoom)
+            {
+                const bool ExpectedOn = SingleRoomLevel > 0.0001f;
+                if (IsRoomLightOn(R) != ExpectedOn) return false;
+                if (ExpectedOn && !FMath::IsNearlyEqual(GetRoomBrightness(R), SingleRoomLevel, 0.005f)) return false;
+                continue;
+            }
             const bool ExpectedOn = (Preset == EDiagLightPreset::AllOn)
                 || (Preset == EDiagLightPreset::HallDim35)
+                || (Preset == EDiagLightPreset::SingleRoomLevel)
                 || (Preset == EDiagLightPreset::HallOff && R != 8)
                 || (Preset == EDiagLightPreset::SingleRoomOff && R != SingleOffRoom);
             if (IsRoomLightOn(R) != ExpectedOn) return false;
@@ -297,7 +323,7 @@ void ACourseworkHUD::TickLightingDiagnostic()
         else if (C.Action == EDiagAction::NoShadows) SetShowFlag(TEXT("DynamicShadows"), true);
         else if (C.Action == EDiagAction::Unlit) SetShowFlag(TEXT("Lighting"), true);
         else if (C.Action == EDiagAction::NoReflectionEnv) SetShowFlag(TEXT("ReflectionEnvironment"), true);
-        else if (C.Action == EDiagAction::SmartNightPartial || C.Action == EDiagAction::SmartNightAuto || C.Action == EDiagAction::SmartReadingPartial)
+        else if (C.Action == EDiagAction::SmartNightPartial || C.Action == EDiagAction::SmartNightAuto || C.Action == EDiagAction::SmartReadingPartial || C.Action == EDiagAction::SmartFadeStep)
         {
             SetSmartLightingScene(0);
             ApplyLightPreset(EDiagLightPreset::AllOn);
@@ -386,7 +412,7 @@ void ACourseworkHUD::TickLightingDiagnostic()
     {
         D = FDiagState();
         FParse::Value(FCommandLine::Get(), TEXT("HouseDiagStage="), D.Stage);
-        D.Stage = FMath::Clamp(D.Stage, 1, 6);
+        D.Stage = FMath::Clamp(D.Stage, 1, 7);
         if (!FParse::Value(FCommandLine::Get(), TEXT("HouseDiagOutDir="), D.OutDir) || D.OutDir.IsEmpty())
         {
             D.OutDir = FPaths::ProjectSavedDir() / FString::Printf(TEXT("Acceptance/LightingVisualReview20261129/ValidDiag_Stage%d"), D.Stage);
@@ -666,6 +692,106 @@ void ACourseworkHUD::TickLightingDiagnostic()
             D.Cases.Add({TEXT("S6_00_smart_reading_study"), 0.f, 0, StudyWindowDesk, EDiagLightPreset::AllOn, false, EDiagAction::SmartReadingPartial});
             D.Cases.Add({TEXT("S6_12_smart_reading_study"), 12.f, 0, StudyWindowDesk, EDiagLightPreset::AllOn, false, EDiagAction::SmartReadingPartial});
         }
+        if (D.Stage == 7)
+        {
+            D.Cases.Empty();
+            // Stage 7: Continuous reflection transition & 1%->0%->1% discontinuity audit across
+            // 12:00/00:00, clear/rain, kitchen metals, living window glass, 2F corridor paintings,
+            // 2F bathroom mirror, and intermediate Smart Lighting fades.
+            const FDiagView CorridorPaintings{TEXT("corridor_paintings"), FVector(-2190.f, 10070.f, 413.f), FVector(-2030.f, 10152.f, 485.f)};
+            const FDiagView Bath2FMirror{TEXT("bath2f_mirror"), FVector(-2395.f, 9620.f, 413.f), FVector(-2192.f, 9605.f, 472.f)};
+            const FDiagView KitchenWindowGloss{TEXT("kitchen_window_gloss"), FVector(-1980.f, 9450.f, 150.f), FVector(-1680.f, 9380.f, 125.f)};
+            const FDiagView LivingWindowGloss{TEXT("living_window_gloss"), FVector(-2080.f, 9870.f, 151.5f), FVector(-2380.f, 9940.f, 130.f)};
+            const FDiagView StudyWindowDesk{TEXT("study_window_desk"), FVector(-1840.f, 10530.f, 413.f), FVector(-1734.f, 10661.f, 440.f)};
+
+            auto AddRoomLevel = [&](const FString& Name, float Hour, int32 WeatherKind, const FDiagView& V, int32 Room, float Level, bool bFixedExp = false)
+            {
+                D.Cases.Add({Name, Hour, WeatherKind, V, EDiagLightPreset::SingleRoomLevel, bFixedExp, EDiagAction::None, 0.f, true, FLinearColor::Black, TEXT(""), FLinearColor::White, Room, Level});
+            };
+
+            // A) Kitchen (Room 2) 12:00 Clear continuous slider sweep + 1%->0%->1% return (default auto-exposure)
+            struct FStep { const TCHAR* Tag; float Val; };
+            const FStep FullSweep[] = {
+                {TEXT("100"), 1.00f}, {TEXT("75"), 0.75f}, {TEXT("50"), 0.50f}, {TEXT("25"), 0.25f},
+                {TEXT("10"), 0.10f}, {TEXT("05"), 0.05f}, {TEXT("02"), 0.02f}, {TEXT("01"), 0.01f},
+                {TEXT("00"), 0.00f}, {TEXT("01_ret"), 0.01f}
+            };
+            for (const FStep& S : FullSweep)
+            {
+                AddRoomLevel(FString::Printf(TEXT("S7_12_clear_kitchen_%s"), S.Tag), 12.f, 0, KitchenWindowGloss, 2, S.Val, false);
+            }
+
+            // B) Kitchen 12:00 Clear fixed manual exposure cross-check (rules out eye-adaptation masking)
+            const FStep KeySteps[] = {{TEXT("100"), 1.00f}, {TEXT("05"), 0.05f}, {TEXT("01"), 0.01f}, {TEXT("00"), 0.00f}, {TEXT("01_ret"), 0.01f}};
+            for (const FStep& S : KeySteps)
+            {
+                AddRoomLevel(FString::Printf(TEXT("S7_12_clear_kitchen_fixexp_%s"), S.Tag), 12.f, 0, KitchenWindowGloss, 2, S.Val, true);
+            }
+
+            // C & D) Kitchen 12:00 Rain, 00:00 Clear, 00:00 Rain
+            for (const FStep& S : KeySteps)
+            {
+                AddRoomLevel(FString::Printf(TEXT("S7_12_rain_kitchen_%s"), S.Tag), 12.f, 3, KitchenWindowGloss, 2, S.Val, false);
+            }
+            for (const FStep& S : KeySteps)
+            {
+                AddRoomLevel(FString::Printf(TEXT("S7_00_clear_kitchen_%s"), S.Tag), 0.f, 0, KitchenWindowGloss, 2, S.Val, false);
+            }
+            for (const FStep& S : KeySteps)
+            {
+                AddRoomLevel(FString::Printf(TEXT("S7_00_rain_kitchen_%s"), S.Tag), 0.f, 3, KitchenWindowGloss, 2, S.Val, false);
+            }
+
+            // E) Living Room window-side glass & coffee table (Room 0)
+            for (const FStep& S : KeySteps)
+            {
+                AddRoomLevel(FString::Printf(TEXT("S7_12_clear_living_%s"), S.Tag), 12.f, 0, LivingWindowGloss, 0, S.Val, false);
+            }
+            AddRoomLevel(TEXT("S7_12_rain_living_100"), 12.f, 3, LivingWindowGloss, 0, 1.00f);
+            AddRoomLevel(TEXT("S7_12_rain_living_01"), 12.f, 3, LivingWindowGloss, 0, 0.01f);
+            AddRoomLevel(TEXT("S7_12_rain_living_00"), 12.f, 3, LivingWindowGloss, 0, 0.00f);
+            AddRoomLevel(TEXT("S7_00_clear_living_100"), 0.f, 0, LivingWindowGloss, 0, 1.00f);
+            AddRoomLevel(TEXT("S7_00_clear_living_01"), 0.f, 0, LivingWindowGloss, 0, 0.01f);
+            AddRoomLevel(TEXT("S7_00_clear_living_00"), 0.f, 0, LivingWindowGloss, 0, 0.00f);
+
+            // F) 2F Corridor framed paintings SM_Photo_A3_11 (Room 8)
+            for (const FStep& S : KeySteps)
+            {
+                AddRoomLevel(FString::Printf(TEXT("S7_00_clear_corridor_%s"), S.Tag), 0.f, 0, CorridorPaintings, 8, S.Val, false);
+            }
+            D.Cases.Add({TEXT("S7_00_clear_corridor_alloff"), 0.f, 0, CorridorPaintings, EDiagLightPreset::AllOff, false, EDiagAction::None, 0.f, true, FLinearColor::Black, TEXT(""), FLinearColor::White, 8, 0.f});
+            AddRoomLevel(TEXT("S7_00_rain_corridor_100"), 0.f, 3, CorridorPaintings, 8, 1.00f);
+            AddRoomLevel(TEXT("S7_00_rain_corridor_00"), 0.f, 3, CorridorPaintings, 8, 0.00f);
+            AddRoomLevel(TEXT("S7_12_clear_corridor_100"), 12.f, 0, CorridorPaintings, 8, 1.00f);
+            AddRoomLevel(TEXT("S7_12_clear_corridor_01"), 12.f, 0, CorridorPaintings, 8, 0.01f);
+            AddRoomLevel(TEXT("S7_12_clear_corridor_00"), 12.f, 0, CorridorPaintings, 8, 0.00f);
+            AddRoomLevel(TEXT("S7_12_rain_corridor_100"), 12.f, 3, CorridorPaintings, 8, 1.00f);
+            AddRoomLevel(TEXT("S7_12_rain_corridor_00"), 12.f, 3, CorridorPaintings, 8, 0.00f);
+
+            // G) 2F Bathroom mirror BP_Mirror_A1_3 (Room 6)
+            for (const FStep& S : KeySteps)
+            {
+                AddRoomLevel(FString::Printf(TEXT("S7_12_clear_bath2f_%s"), S.Tag), 12.f, 0, Bath2FMirror, 6, S.Val, false);
+            }
+            AddRoomLevel(TEXT("S7_12_rain_bath2f_100"), 12.f, 3, Bath2FMirror, 6, 1.00f);
+            AddRoomLevel(TEXT("S7_12_rain_bath2f_00"), 12.f, 3, Bath2FMirror, 6, 0.00f);
+            AddRoomLevel(TEXT("S7_00_clear_bath2f_100"), 0.f, 0, Bath2FMirror, 6, 1.00f);
+            AddRoomLevel(TEXT("S7_00_clear_bath2f_01"), 0.f, 0, Bath2FMirror, 6, 0.01f);
+            AddRoomLevel(TEXT("S7_00_clear_bath2f_00"), 0.f, 0, Bath2FMirror, 6, 0.00f);
+
+            // H) Smart Lighting continuous intermediate fade steps (frozen at exact simulated fade elapsed)
+            const float SmartFadeTimes[] = {0.40f, 0.90f, 1.40f, 2.50f};
+            for (float T : SmartFadeTimes)
+            {
+                D.Cases.Add({FString::Printf(TEXT("S7_00_smart_fade_kitchen_t%03d"), FMath::RoundToInt(T * 100)), 0.f, 0, KitchenWindowGloss, EDiagLightPreset::AllOn, false, EDiagAction::SmartFadeStep, T, true, FLinearColor::Black, TEXT(""), FLinearColor::White, 1, 2.f});
+            }
+            for (float T : SmartFadeTimes)
+            {
+                D.Cases.Add({FString::Printf(TEXT("S7_00_smart_fade_corridor_t%03d"), FMath::RoundToInt(T * 100)), 0.f, 0, CorridorPaintings, EDiagLightPreset::AllOn, false, EDiagAction::SmartFadeStep, T, true, FLinearColor::Black, TEXT(""), FLinearColor::White, 1, 8.f});
+            }
+            D.Cases.Add({TEXT("S7_12_smart_fade_study_t040"), 12.f, 0, StudyWindowDesk, EDiagLightPreset::AllOn, false, EDiagAction::SmartFadeStep, 0.40f, true, FLinearColor::Black, TEXT(""), FLinearColor::White, 2, 4.f});
+            D.Cases.Add({TEXT("S7_12_smart_fade_study_t250"), 12.f, 0, StudyWindowDesk, EDiagLightPreset::AllOn, false, EDiagAction::SmartFadeStep, 2.50f, true, FLinearColor::Black, TEXT(""), FLinearColor::White, 2, 4.f});
+        }
 
         D.Index = 0;
         D.Phase = EDiagPhase::SetupCase;
@@ -711,7 +837,7 @@ void ACourseworkHUD::TickLightingDiagnostic()
         if (Daylight) Daylight->Snap(C.Hour);
 
         // Room lighting preset
-        ApplyLightPreset(C.LightPreset, C.SingleOffRoom);
+        ApplyLightPreset(C.LightPreset, C.SingleOffRoom, C.SingleRoomLevel);
 
         // Exposure mode (ONE verifiable manual exposure method vs default auto-exposure)
         if (C.bFixedExposure)
@@ -810,6 +936,27 @@ void ACourseworkHUD::TickLightingDiagnostic()
             SetSmartLightingScene(2);
             TickSmartLighting(5.f);
         }
+        else if (C.Action == EDiagAction::SmartFadeStep)
+        {
+            const int32 Scene = FMath::Clamp(C.SingleOffRoom, 1, 2);
+            SetSmartLightingScene(Scene);
+            const int32 Steps = FMath::Max(1, FMath::RoundToInt(C.ProbeFloat / 0.05f));
+            for (int32 S = 0; S < Steps; ++S)
+            {
+                TickSmartLighting(0.05f);
+            }
+            // Freeze all fixture levels at this exact intermediate fade timestamp
+            // so TAA/AE settle cleanly without advancing the fade to completion.
+            TArray<TPair<FName, float>> Snapshot;
+            for (const auto& Pair : SmartFixtures)
+            {
+                Snapshot.Add({Pair.Key, Pair.Value.Level});
+            }
+            for (const auto& Pair : Snapshot)
+            {
+                SetSmartFixtureManual(Pair.Key, Pair.Value);
+            }
+        }
 
         D.EnteredAt = Now;
         D.EnteredFrame = GFrameCounter;
@@ -832,7 +979,7 @@ void ACourseworkHUD::TickLightingDiagnostic()
         const FRotator CamRot = PC->PlayerCameraManager->GetCameraRotation();
         const FEffectiveExposureSnapshot Exp = InspectEffectiveExposure(World, CamLoc);
 
-        const bool bTimeMinMet = Elapsed >= 3.2 && Frames >= 35;
+        const bool bTimeMinMet = Elapsed >= (D.Stage == 7 ? 1.8 : 3.2) && Frames >= (D.Stage == 7 ? 20 : 35);
         const bool bCoverGone = !bStartupCover && PC->PlayerCameraManager->FadeAmount <= 0.001f;
         const bool bDaylightReady = Daylight && Daylight->IsActive()
             && Daylight->GetPreviewWeight() >= 0.999f
@@ -842,9 +989,9 @@ void ACourseworkHUD::TickLightingDiagnostic()
             && !Weather.Automatic
             && Weather.BlendAge >= 9.99
             && Daylight && FMath::IsNearlyEqual(Daylight->GetWeatherCover(), Weather.Cover, 0.01f);
-        const bool bSmartAction = (C.Action == EDiagAction::SmartNightPartial || C.Action == EDiagAction::SmartNightAuto || C.Action == EDiagAction::SmartReadingPartial);
+        const bool bSmartAction = (C.Action == EDiagAction::SmartNightPartial || C.Action == EDiagAction::SmartNightAuto || C.Action == EDiagAction::SmartReadingPartial || C.Action == EDiagAction::SmartFadeStep);
         const bool bModeReady = (bSmartAction ? (SmartLightingScene != 0) : (SmartLightingScene == 0)) && !Clock.bRunning;
-        const bool bLightsReady = bSmartAction ? true : VerifyLightPreset(C.LightPreset, C.SingleOffRoom);
+        const bool bLightsReady = bSmartAction ? true : VerifyLightPreset(C.LightPreset, C.SingleOffRoom, C.SingleRoomLevel);
         const bool bExpReady = Exp.ShowFlagEyeAdaptation == 1
             && Exp.MethodOverrideCVar == (C.bFixedExposure ? 3 : -1)
             && (!C.bFixedExposure || (Exp.EffectiveMethod == int32(EAutoExposureMethod::AEM_Manual)
@@ -910,11 +1057,29 @@ void ACourseworkHUD::TickLightingDiagnostic()
             IFileManager::Get().Delete(*D.PendingShotPath);
         }
 
+        const int32 AuditRoom = (C.Action == EDiagAction::SmartFadeStep) ? FMath::RoundToInt(C.SingleRoomLevel) : C.SingleOffRoom;
+        TArray<FString> ReflRows;
+        for (const auto& Entry : ControlledReflections)
+        {
+            if (AuditRoom >= 0 && Entry.Room != AuditRoom) continue;
+            if (!Entry.Component.IsValid()) continue;
+            const FString OwnerName = Entry.Component->GetOwner() ? Entry.Component->GetOwner()->GetName() : TEXT("unknown");
+            ReflRows.Add(FString::Printf(
+                TEXT("{\"actor\":\"%s\",\"room\":%d,\"day_floor\":%.3f,\"applied_factor\":%.4f,\"brightness\":%.4f,\"visible\":%s}"),
+                *EscapeJson(OwnerName), Entry.Room, Entry.DayFloor, Entry.AppliedFactor,
+                Entry.Component->Brightness, Entry.Component->IsVisible() ? TEXT("true") : TEXT("false")));
+        }
+        const float AuditRoomLevel = (AuditRoom >= 0 && AuditRoom < CourseworkRooms::Count)
+            ? (IsRoomLightOn(AuditRoom) ? GetRoomBrightness(AuditRoom) : 0.f) : -1.f;
+        const FString ReflAuditJson = FString::Printf(
+            TEXT("{\"audit_room\":%d,\"room_level\":%.4f,\"day_env_blend\":%.4f,\"captures\":[%s]}"),
+            AuditRoom, AuditRoomLevel, GetDaylightReflectionBlend(), *FString::Join(ReflRows, TEXT(",")));
+
         D.bCallbackFired = false;
         D.ShotRequestedAt = Now;
         D.ShotRequestedFrame = GFrameCounter;
         D.PendingPreShotJson = FString::Printf(
-            TEXT("\"case\":\"%s\",\"file\":\"%s\",\"hour_target\":%.2f,\"hour_rendered\":%.4f,\"preview_weight\":%.3f,\"atmosphere_visible\":%s,\"weather_kind\":%d,\"weather_cover\":%.4f,\"weather_rain\":%.4f,\"weather_seed\":%d,\"weather_auto\":%s,\"clock_running\":%s,\"smart_scene\":%d,\"startup_cover\":%s,\"fade_amount\":%.4f,\"settle_elapsed_s\":%.3f,\"settle_frames\":%llu,\"request_frame\":%llu,\"camera\":{\"loc\":[%.1f,%.1f,%.1f],\"rot\":[%.2f,%.2f,%.2f]},\"moon\":{\"intensity\":%.4f,\"dir\":[%.4f,%.4f,%.4f]},\"sky\":{\"intensity\":%.4f,\"light_color\":[%.3f,%.3f,%.3f],\"realtime_capture\":%s,\"lower_black\":%s,\"lower_color\":[%.3f,%.3f,%.3f]},\"fixture_audit\":%s,\"exposure\":{\"requested_fixed\":%s,\"showflag_eye_adaptation\":%d,\"method_override_cvar\":%d,\"extend_luminance_range\":%d,\"active_volumes\":%d,\"winning_method_vol\":\"%s\",\"winning_method_priority\":%.1f,\"effective_method\":\"%s\",\"apply_physical_camera\":%s,\"winning_bias_vol\":\"%s\",\"effective_bias\":%.3f,\"effective_min_brightness\":%.4f,\"effective_max_brightness\":%.4f,\"effective_speed_up\":%.2f,\"effective_speed_down\":%.2f,\"local_exp_override\":%s}"),
+            TEXT("\"case\":\"%s\",\"file\":\"%s\",\"hour_target\":%.2f,\"hour_rendered\":%.4f,\"preview_weight\":%.3f,\"atmosphere_visible\":%s,\"weather_kind\":%d,\"weather_cover\":%.4f,\"weather_rain\":%.4f,\"weather_seed\":%d,\"weather_auto\":%s,\"clock_running\":%s,\"smart_scene\":%d,\"startup_cover\":%s,\"fade_amount\":%.4f,\"settle_elapsed_s\":%.3f,\"settle_frames\":%llu,\"request_frame\":%llu,\"camera\":{\"loc\":[%.1f,%.1f,%.1f],\"rot\":[%.2f,%.2f,%.2f]},\"moon\":{\"intensity\":%.4f,\"dir\":[%.4f,%.4f,%.4f]},\"sky\":{\"intensity\":%.4f,\"light_color\":[%.3f,%.3f,%.3f],\"realtime_capture\":%s,\"lower_black\":%s,\"lower_color\":[%.3f,%.3f,%.3f]},\"fixture_audit\":%s,\"reflection_audit\":%s,\"exposure\":{\"requested_fixed\":%s,\"showflag_eye_adaptation\":%d,\"method_override_cvar\":%d,\"extend_luminance_range\":%d,\"active_volumes\":%d,\"winning_method_vol\":\"%s\",\"winning_method_priority\":%.1f,\"effective_method\":\"%s\",\"apply_physical_camera\":%s,\"winning_bias_vol\":\"%s\",\"effective_bias\":%.3f,\"effective_min_brightness\":%.4f,\"effective_max_brightness\":%.4f,\"effective_speed_up\":%.2f,\"effective_speed_down\":%.2f,\"local_exp_override\":%s}"),
             *EscapeJson(C.Name), *EscapeJson(D.PendingShotPath),
             C.Hour, Daylight->GetRenderedHour(), Daylight->GetPreviewWeight(),
             Daylight->IsAtmosphereVisible() ? TEXT("true") : TEXT("false"),
@@ -932,7 +1097,7 @@ void ACourseworkHUD::TickLightingDiagnostic()
             Daylight->UsesRealtimeSky() ? TEXT("true") : TEXT("false"),
             Daylight->IsSkyLowerHemisphereBlack() ? TEXT("true") : TEXT("false"),
             LowerCol.R, LowerCol.G, LowerCol.B,
-            *FixtureAuditJson,
+            *FixtureAuditJson, *ReflAuditJson,
             C.bFixedExposure ? TEXT("true") : TEXT("false"),
             Exp.ShowFlagEyeAdaptation, Exp.MethodOverrideCVar, Exp.ExtendLuminanceRange,
             Exp.ActiveVolumeCount, *EscapeJson(Exp.WinningMethodVol), Exp.WinningMethodPriority,

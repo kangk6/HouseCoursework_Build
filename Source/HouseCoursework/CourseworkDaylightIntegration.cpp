@@ -11,6 +11,7 @@ void ACourseworkHUD::InitializeTimeOfDay()
     Clock=FCourseworkClock();
     if(!Daylight)Daylight=GetWorld()->SpawnActor<ACourseworkDaylight>();
     if(Daylight)Daylight->Snap(float(Clock.Hour));
+    SyncAllRoomReflections(0.f);
     // Keep a real opaque cover through atmosphere registration, sky capture and
     // exposure warmup. A zero-duration StartCameraFade does not hold a fade.
     if(bStartupCover)StartupRevealAt=GetWorld()->GetRealTimeSeconds()+.9;
@@ -34,6 +35,7 @@ void ACourseworkHUD::TickTimeOfDay(float Dt)
     if(!bLightingReady||!IsDaylightActive())return;
     Clock.Advance(Dt,IsTimeSuspended());
     Daylight->Apply(float(Clock.Hour));
+    SyncAllRoomReflections(.015f);
 }
 bool ACourseworkHUD::SetTimeFlowing(bool Running)
 {
@@ -57,12 +59,13 @@ bool ACourseworkHUD::SetDaylightHour(float Hour)
     if(Applied)
     {
         Clock.Seek(Hour);
+        SyncAllRoomReflections(0.f);
         UE_LOG(LogTemp,Display,TEXT("ENVIRONMENT_TIME target=%.3f elevation=%.3f smart_scene=%d"),GetDaylightHour(),GetDaylightElevation(),SmartLightingScene);
     }
     return Applied;
 }
 // Internal cleanup/legacy comparison reset only. The normal UI resets to noon.
-void ACourseworkHUD::RestoreDaylight(){Clock.bRunning=false;if(Daylight)Daylight->Restore();}
+void ACourseworkHUD::RestoreDaylight(){Clock.bRunning=false;if(Daylight)Daylight->Restore();SyncAllRoomReflections(0.f);}
 bool ACourseworkHUD::IsDaylightActive()const{return Daylight&&Daylight->IsActive();}
 float ACourseworkHUD::GetDaylightHour()const{return float(Clock.Hour);}
 float ACourseworkHUD::GetDaylightElevation()const{return Daylight?Daylight->GetElevation():0.f;}
