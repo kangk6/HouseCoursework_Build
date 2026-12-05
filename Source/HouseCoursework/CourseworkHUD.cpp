@@ -236,7 +236,8 @@ void ACourseworkHUD::EndPlay(const EEndPlayReason::Type Reason)
             if (auto* Capture = R.Component.Get())
             {
                 Capture->Brightness = R.Brightness;
-                Capture->MarkRenderStateDirty();
+                if (!Capture->IsVisible()) Capture->SetVisibility(true);
+                else Capture->MarkRenderStateDirty();
             }
     }
     Super::EndPlay(Reason);

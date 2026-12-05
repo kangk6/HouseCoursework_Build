@@ -38,7 +38,10 @@ enum class EDiagAction : uint8
     FixtureOnlyEmissive,
     FixtureOnlyPointLight,
     FixtureEmissivePower,
-    NoReflectionEnv
+    NoReflectionEnv,
+    SmartNightPartial,
+    SmartNightAuto,
+    SmartReadingPartial
 };
 
 struct FDiagView
@@ -294,6 +297,11 @@ void ACourseworkHUD::TickLightingDiagnostic()
         else if (C.Action == EDiagAction::NoShadows) SetShowFlag(TEXT("DynamicShadows"), true);
         else if (C.Action == EDiagAction::Unlit) SetShowFlag(TEXT("Lighting"), true);
         else if (C.Action == EDiagAction::NoReflectionEnv) SetShowFlag(TEXT("ReflectionEnvironment"), true);
+        else if (C.Action == EDiagAction::SmartNightPartial || C.Action == EDiagAction::SmartNightAuto || C.Action == EDiagAction::SmartReadingPartial)
+        {
+            SetSmartLightingScene(0);
+            ApplyLightPreset(EDiagLightPreset::AllOn);
+        }
         else if (C.Action == EDiagAction::ProbeSkyIntensity)
         {
             if (Daylight) Daylight->ClearDiagSkyIntensity();
@@ -378,7 +386,7 @@ void ACourseworkHUD::TickLightingDiagnostic()
     {
         D = FDiagState();
         FParse::Value(FCommandLine::Get(), TEXT("HouseDiagStage="), D.Stage);
-        D.Stage = FMath::Clamp(D.Stage, 1, 5);
+        D.Stage = FMath::Clamp(D.Stage, 1, 6);
         if (!FParse::Value(FCommandLine::Get(), TEXT("HouseDiagOutDir="), D.OutDir) || D.OutDir.IsEmpty())
         {
             D.OutDir = FPaths::ProjectSavedDir() / FString::Printf(TEXT("Acceptance/LightingVisualReview20261129/ValidDiag_Stage%d"), D.Stage);
@@ -632,6 +640,32 @@ void ACourseworkHUD::TickLightingDiagnostic()
             D.Cases.Add({TEXT("S5_00_clear_paintings_halloff"), 0.f, 0, CorridorPaintings, EDiagLightPreset::HallOff, false});
             D.Cases.Add({TEXT("S5_00_clear_paintings_alloff"), 0.f, 0, CorridorPaintings, EDiagLightPreset::AllOff, false});
         }
+        if (D.Stage == 6)
+        {
+            D.Cases.Empty();
+            // Stage 6: Audit ReflectionCapture brightness scaling side-effects at 12:00 day & 00:00 night
+            // across corridor paintings, bathroom mirrors, window-side glossy surfaces, and partial smart lighting.
+            const FDiagView CorridorPaintings{TEXT("corridor_paintings"), FVector(-2190.f, 10070.f, 413.f), FVector(-2030.f, 10152.f, 485.f)};
+            const FDiagView Bath2FMirror{TEXT("bath2f_mirror"), FVector(-2395.f, 9620.f, 413.f), FVector(-2192.f, 9605.f, 472.f)};
+            const FDiagView Bath1FMirror{TEXT("bath1f_mirror"), FVector(-1770.f, 10228.f, 150.f), FVector(-1638.f, 10185.f, 200.f)};
+            const FDiagView KitchenWindowGloss{TEXT("kitchen_window_gloss"), FVector(-1980.f, 9450.f, 150.f), FVector(-1680.f, 9380.f, 125.f)};
+            const FDiagView LivingWindowGloss{TEXT("living_window_gloss"), FVector(-2080.f, 9870.f, 151.5f), FVector(-2380.f, 9940.f, 130.f)};
+            const FDiagView StudyWindowDesk{TEXT("study_window_desk"), FVector(-1840.f, 10530.f, 413.f), FVector(-1734.f, 10661.f, 440.f)};
+
+            const FDiagView Views[] = {CorridorPaintings, Bath2FMirror, Bath1FMirror, KitchenWindowGloss, LivingWindowGloss};
+            for (const FDiagView& V : Views)
+            {
+                D.Cases.Add({FString::Printf(TEXT("S6_12_clear_%s_on"), *V.Id), 12.f, 0, V, EDiagLightPreset::AllOn, false});
+                D.Cases.Add({FString::Printf(TEXT("S6_12_clear_%s_alloff"), *V.Id), 12.f, 0, V, EDiagLightPreset::AllOff, false});
+                D.Cases.Add({FString::Printf(TEXT("S6_00_clear_%s_on"), *V.Id), 0.f, 0, V, EDiagLightPreset::AllOn, false});
+                D.Cases.Add({FString::Printf(TEXT("S6_00_clear_%s_alloff"), *V.Id), 0.f, 0, V, EDiagLightPreset::AllOff, false});
+            }
+            // Partial smart-lighting cases (only subset of fixtures lit)
+            D.Cases.Add({TEXT("S6_00_smart_night_single_sconce"), 0.f, 0, CorridorPaintings, EDiagLightPreset::AllOn, false, EDiagAction::SmartNightPartial});
+            D.Cases.Add({TEXT("S6_00_smart_night_auto_hall"), 0.f, 0, CorridorPaintings, EDiagLightPreset::AllOn, false, EDiagAction::SmartNightAuto});
+            D.Cases.Add({TEXT("S6_00_smart_reading_study"), 0.f, 0, StudyWindowDesk, EDiagLightPreset::AllOn, false, EDiagAction::SmartReadingPartial});
+            D.Cases.Add({TEXT("S6_12_smart_reading_study"), 12.f, 0, StudyWindowDesk, EDiagLightPreset::AllOn, false, EDiagAction::SmartReadingPartial});
+        }
 
         D.Index = 0;
         D.Phase = EDiagPhase::SetupCase;
@@ -760,6 +794,22 @@ void ACourseworkHUD::TickLightingDiagnostic()
                 }
             }
         }
+        else if (C.Action == EDiagAction::SmartNightPartial)
+        {
+            SetSmartLightingScene(1);
+            SetSmartFixtureManual(FName(TEXT("BP_Lamp_E2_ON_2")), 1.f);
+            TickSmartLighting(5.f);
+        }
+        else if (C.Action == EDiagAction::SmartNightAuto)
+        {
+            SetSmartLightingScene(1);
+            TickSmartLighting(5.f);
+        }
+        else if (C.Action == EDiagAction::SmartReadingPartial)
+        {
+            SetSmartLightingScene(2);
+            TickSmartLighting(5.f);
+        }
 
         D.EnteredAt = Now;
         D.EnteredFrame = GFrameCounter;
@@ -792,8 +842,9 @@ void ACourseworkHUD::TickLightingDiagnostic()
             && !Weather.Automatic
             && Weather.BlendAge >= 9.99
             && Daylight && FMath::IsNearlyEqual(Daylight->GetWeatherCover(), Weather.Cover, 0.01f);
-        const bool bModeReady = SmartLightingScene == 0 && !Clock.bRunning;
-        const bool bLightsReady = VerifyLightPreset(C.LightPreset, C.SingleOffRoom);
+        const bool bSmartAction = (C.Action == EDiagAction::SmartNightPartial || C.Action == EDiagAction::SmartNightAuto || C.Action == EDiagAction::SmartReadingPartial);
+        const bool bModeReady = (bSmartAction ? (SmartLightingScene != 0) : (SmartLightingScene == 0)) && !Clock.bRunning;
+        const bool bLightsReady = bSmartAction ? true : VerifyLightPreset(C.LightPreset, C.SingleOffRoom);
         const bool bExpReady = Exp.ShowFlagEyeAdaptation == 1
             && Exp.MethodOverrideCVar == (C.bFixedExposure ? 3 : -1)
             && (!C.bFixedExposure || (Exp.EffectiveMethod == int32(EAutoExposureMethod::AEM_Manual)
@@ -958,9 +1009,21 @@ void ACourseworkHUD::TickLightingDiagnostic()
         }
         if (auto* Vol = D.FixedExpVolume.Get()) Vol->Destroy();
 
+        int32 FixedCases = 0, AutoCases = 0;
+        for (const FDiagCase& CaseItem : D.Cases)
+        {
+            if (CaseItem.bFixedExposure) ++FixedCases;
+            else ++AutoCases;
+        }
+        const TCHAR* FixedMethodText = FixedCases > 0
+            ? TEXT("AEM_Manual (r.EyeAdaptation.MethodOverride=3, ShowFlag.EyeAdaptation=1, Priority=1000 Unbound PPV, ApplyPhysicalCamera=false, Bias=+2.0 EV)")
+            : TEXT("none (all cases used default auto-exposure AEM_Histogram, method_override_cvar=-1)");
+        const FString ExposureSummary = FixedCases == 0
+            ? TEXT("default_auto_only (AEM_Histogram, r.EyeAdaptation.MethodOverride=-1)")
+            : (AutoCases == 0 ? TEXT("fixed_manual_only (AEM_Manual)") : TEXT("mixed (see per-case requested_fixed and effective_method)"));
         const FString Manifest = FString::Printf(
-            TEXT("{\"stage\":%d,\"fixed_exposure_method\":\"AEM_Manual (r.EyeAdaptation.MethodOverride=3, ShowFlag.EyeAdaptation=1, Priority=1000 Unbound PPV, ApplyPhysicalCamera=false, Bias=+2.0 EV)\",\"cases\":[\n%s\n]}"),
-            D.Stage, *FString::Join(D.Records, TEXT(",\n")));
+            TEXT("{\"stage\":%d,\"exposure_summary\":\"%s\",\"fixed_exposure_cases\":%d,\"auto_exposure_cases\":%d,\"fixed_exposure_method\":\"%s\",\"cases\":[\n%s\n]}"),
+            D.Stage, *ExposureSummary, FixedCases, AutoCases, FixedMethodText, *FString::Join(D.Records, TEXT(",\n")));
         const FString ReportPath = D.OutDir / TEXT("diag_report.json");
         FFileHelper::SaveStringToFile(Manifest, *ReportPath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
         UE_LOG(LogTemp, Display, TEXT("LIGHTING_DIAG_COMPLETE stage=%d records=%d report=%s"), D.Stage, D.Records.Num(), *ReportPath);

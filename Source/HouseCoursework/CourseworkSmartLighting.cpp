@@ -274,7 +274,15 @@ void ACourseworkHUD::ApplySmartLighting()
         if(Glow.Mesh->GetMaterial(Glow.Slot)!=Glow.Material.Get())Glow.Mesh->SetMaterial(Glow.Slot,Glow.Material.Get());
         Glow.Material->SetScalarParameterValue(Glow.Parameter,Glow.Strength*GetSmartFixtureLevel(Glow.Mesh->GetOwner()->GetFName()));
     }
-    for(int32 Room=0;Room<CourseworkRooms::Count;++Room)SyncRoomReflections(Room,GetSmartRoomLevel(Room),.05f);
+    float RoomMax[CourseworkRooms::Count]={};
+    for(const auto& Light:ControlledLights)if(auto* C=Light.Component.Get())
+        RoomMax[Light.Room]=FMath::Max(RoomMax[Light.Room],GetSmartFixtureLevel(C->GetOwner()->GetFName()));
+    for(int32 Room=0;Room<CourseworkRooms::Count;++Room)
+    {
+        const float Avg=GetSmartRoomLevel(Room),Peak=RoomMax[Room];
+        const float ReflFactor=(Avg>.001f||Peak>.001f)?FMath::Clamp(.5f*Avg+.5f*Peak,0.f,1.f):0.f;
+        SyncRoomReflections(Room,ReflFactor,.05f);
+    }
 }
 
 FString ACourseworkHUD::GetSmartLightingStatus()const

@@ -335,11 +335,16 @@ void ACourseworkHUD::SyncRoomReflections(int32 Room,float Factor,float MinDelta)
     for(auto& Entry:ControlledReflections)
     {
         if(Entry.Room!=Room||!Entry.Component.IsValid())continue;
-        const bool CrossingZero=(Factor<=.001f)!=(Entry.AppliedFactor<=.001f);
+        const bool WantVisible=Factor>.001f;
+        const bool CrossingZero=WantVisible!=(Entry.AppliedFactor>.001f);
         if(!CrossingZero&&FMath::Abs(Entry.AppliedFactor-Factor)<MinDelta)continue;
         Entry.AppliedFactor=Factor;
         Entry.Component->Brightness=Entry.Brightness*Factor;
-        Entry.Component->MarkRenderStateDirty();
+        // Hide stale night-baked captures when a room's lights are off so
+        // live SkyLight/SSR reflections remain active on metals, mirrors,
+        // and window-side glass instead of occluding them to pitch black.
+        if(Entry.Component->IsVisible()!=WantVisible)Entry.Component->SetVisibility(WantVisible);
+        else Entry.Component->MarkRenderStateDirty();
     }
 }
 void ACourseworkHUD::ResetRoomLighting(int32 Room){SetRoomLighting(Room,true,1.f);}
