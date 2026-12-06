@@ -55,7 +55,7 @@ void ACourseworkHUD::TickDaylightSweep()
             {const auto& P=Pixels[Y*Size.X+X];L+=.2126*P.R+.7152*P.G+.0722*P.B;++Count;}
             L/=FMath::Max(1,Count);
             if((R.Stage==1||R.Stage==2)&&Now-R.LastShot>.12)
-            {R.LastShot=Now;TArray<FColor> Small;FImageUtils::ImageResize(Size.X,Size.Y,Pixels,640,360,Small,true);TArray<uint8> PNG;FImageUtils::CompressImageArray(640,360,Small,PNG);
+            {R.LastShot=Now;TArray<FColor> Small;FImageUtils::ImageResize(Size.X,Size.Y,Pixels,640,360,Small,true);TArray<uint8> PNG;FImageUtils::ThumbnailCompressImageArray(640,360,Small,PNG);
             FFileHelper::SaveArrayToFile(PNG,*(FPaths::ProjectSavedDir()/FString::Printf(TEXT("Screenshots/Sweep/Sweep_%04d.png"),R.ShotCount++)));}
             const float H=Daylight->GetRenderedHour(),Sun=Daylight->GetSunIntensity(),Sky=Daylight->GetSkyIntensity();
             R.Frames.Add(FString::Printf(TEXT("{\"scenario\":%d,\"stage\":%d,\"elapsed\":%.5f,\"dt\":%.5f,\"target\":%.5f,\"rendered_hour\":%.5f,\"sun\":%.5f,\"sky\":%.5f,\"luma\":%.5f}"),R.Scenario,R.Stage,Now-R.At,R.LastFrame>0?Now-R.LastFrame:0,GetDaylightHour(),H,Sun,Sky,L));

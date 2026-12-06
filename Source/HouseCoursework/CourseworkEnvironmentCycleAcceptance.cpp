@@ -92,7 +92,7 @@ void ACourseworkHUD::TickDayCycleAcceptance()
                 const bool Boundary=(H>5.97f&&H<6.12f)||(H>17.88f&&H<18.03f)||(H<.05f||H>23.95f);
                 if(Now-R.LastShot>(Boundary?.2:30))
                 {
-                    R.LastShot=Now;TArray<FColor> Small;FImageUtils::ImageResize(Size.X,Size.Y,Pixels,960,540,Small,true);TArray<uint8> PNG;FImageUtils::CompressImageArray(960,540,Small,PNG);
+                    R.LastShot=Now;TArray<FColor> Small;FImageUtils::ImageResize(Size.X,Size.Y,Pixels,960,540,Small,true);TArray<uint8> PNG;FImageUtils::ThumbnailCompressImageArray(960,540,Small,PNG);
                     FFileHelper::SaveArrayToFile(PNG,*(FPaths::ProjectSavedDir()/FString::Printf(TEXT("Screenshots/DayCycle/Frame_%03d_%02d%02d.png"),R.Shot++,int32(H),int32(H*60)%60)));
                 }
             }

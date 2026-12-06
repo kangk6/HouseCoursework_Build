@@ -42,5 +42,19 @@ void ACourseworkHUD::ObserveVentilation(int32 Room)
 
 void ACourseworkHUD::DrawHUD()
 {
- Super::DrawHUD();if(Ventilation&&(PanelMode==0||PanelMode==9))Ventilation->DrawAirflow(Canvas,GetOwningPlayerController());
+ Super::DrawHUD();
+ if(!Ventilation)return;
+ if(IsOverviewActive())
+ {
+  if(OverviewSection!=0)Ventilation->DrawAirflow(Canvas,GetOwningPlayerController(),
+   OverviewSection==1?1:0,&OverviewHiddenParts,OverviewRotation.Pitch<=-75.?2.f:1.f);
+ }
+ else if(PanelMode==0||PanelMode==9)Ventilation->DrawAirflow(Canvas,GetOwningPlayerController());
+}
+
+void ACourseworkHUD::ToggleOverviewAirflow()
+{
+ if(!IsOverviewActive()||OverviewSection==0)return;
+ ToggleAirflowDisplay();
+ if(Overlay)Overlay->RefreshPanel();
 }

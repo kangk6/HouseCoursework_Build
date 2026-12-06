@@ -71,6 +71,7 @@ void ACourseworkVentilation::BeginPlay()
    {
     auto* Part=FindAsset(S.Part);if(!Part)continue;
     FWindow W;W.FixedFrame=Fixed;W.FixedTransform=Transform;W.Room=Room;const auto& R=CourseworkRooms::Get(Room);W.LocationLabel=FString::Printf(TEXT("%s · %s窗户"),R.Floor,R.Name);if(Room==SideRoom)W.LocationLabel=TEXT("二楼 · 侧室窗户");W.Center=Transform.TransformPosition(S.Center);W.Travel=S.Travel;W.Axis=S.Axis;W.Angle=S.Angle;W.Extent=S.Extent;W.Area=4*S.Extent.X*S.Extent.Z/10000.f; if(!S.Travel.IsNearlyZero()){const float Size=S.Travel.Z!=0?2*S.Extent.Z:2*S.Extent.X;W.Area*=FMath::Min(1.f,float(S.Travel.Size())/Size);}W.Inward=-Transform.TransformVectorNoScale(FVector::YAxisVector).GetSafeNormal();
+    W.ClosedPaneCenter=S.Center;
     auto* Hinge=NewObject<USceneComponent>(this);AddInstanceComponent(Hinge);Hinge->SetupAttachment(GetRootComponent());Hinge->SetMobility(EComponentMobility::Movable);Hinge->RegisterComponent();Hinge->SetWorldTransform(Transform);Hinge->AddLocalOffset(S.Pivot);W.Hinge=Hinge;W.Closed=Hinge->GetRelativeTransform();
     if(S.Angle>0){W.Center=Transform.TransformPosition(S.Center-FVector(0,0,S.Extent.Z-3));W.Area*=.23f/FMath::Sin(FMath::DegreesToRadians(S.Angle));}
     auto* Sash=NewObject<UStaticMeshComponent>(this);AddInstanceComponent(Sash);Sash->SetupAttachment(Hinge);Sash->SetMobility(EComponentMobility::Movable);Sash->SetStaticMesh(Part);Sash->SetRelativeLocation(-S.Pivot);
@@ -159,18 +160,27 @@ void ACourseworkVentilation::Tick(float Dt)
  RebuildElapsed+=Dt;if(State!=LastState&&RebuildElapsed>.2f){LastState=State;RebuildElapsed=0;RebuildFlow();}
  for(int32 I=0;I<RoomStrength.Num();++I)RoomStrength[I]=FMath::FInterpTo(RoomStrength[I],RoomTarget[I],Dt,3.f);
  VisualWeight=FMath::FInterpTo(VisualWeight,IsDisplayed()?1.f:0.f,Dt,5.f);
- auto Advance=[&](FFlowPath& P){const float Target=P.Cross?FMath::Lerp(36.f,100.f,CourseworkAirNetwork::Response(P.Flux)):24.f;P.Speed=FMath::FInterpTo(P.Speed,Target,Dt,2.5f);P.Motion=FMath::Fmod(P.Motion+Dt*P.Speed,P.Length+80.f);};
- for(auto& P:Paths)Advance(P);for(auto& P:RetiringPaths)Advance(P);
- RetiringPaths.RemoveAll([&](const FFlowPath& P){return Time-P.Retired>.45f;});
+ if(bSuspended)return;
+ if(bFieldDirty&&bDisplay)RebuildAirfield();
+ FieldAge+=Dt;
 }
-bool ACourseworkVentilation::SegmentClear(const FVector& A,const FVector& B)const
+FCollisionQueryParams ACourseworkVentilation::AirPathQuery() const
 {
  FCollisionQueryParams Q(SCENE_QUERY_STAT(VentilationPath),true);for(const auto& W:Windows)if(W.Proxy.IsValid())Q.AddIgnoredComponent(W.Proxy.Get());
  for(const auto& O:Originals)if(O.Mesh.IsValid())Q.AddIgnoredComponent(O.Mesh.Get());
  for(TActorIterator<APawn> It(GetWorld());It;++It)Q.AddIgnoredActor(*It);
+ return Q;
+}
+bool ACourseworkVentilation::SegmentClear(const FVector& A,const FVector& B)const
+{
+ return SegmentClear(A,B,AirPathQuery());
+}
+bool ACourseworkVentilation::SegmentClear(const FVector& A,const FVector& B,const FCollisionQueryParams& Q)const
+{
  FHitResult Hit;
  return !GetWorld()->LineTraceSingleByChannel(Hit,A,B,ECC_Visibility,Q)&&!GetWorld()->LineTraceSingleByChannel(Hit,B,A,ECC_Visibility,Q);
 }
+
 TArray<FVector> ACourseworkVentilation::FindAirPath(FVector Start,FVector End)const
 {
  if(SegmentClear(Start,End))return {Start,End};
@@ -197,7 +207,7 @@ TArray<FVector> ACourseworkVentilation::FindAirPath(FVector Start,FVector End)co
 void ACourseworkVentilation::RebuildFlow()
 {
 
- TArray<FFlowPath> Previous=MoveTemp(Paths);Paths.Reset();RoomTarget.Init(0,FlowRoomCount);CrossRooms.Init(false,FlowRoomCount);for(auto& W:Windows){W.Flow=0;W.Exchange=0;}for(auto& P:Plants)P.Target=0;PressureResidual=0;for(auto& C:Curtains)C.Target=0;if(bSuspended){RetiringPaths.Empty();return;}
+ Paths.Reset();RoomTarget.Init(0,FlowRoomCount);CrossRooms.Init(false,FlowRoomCount);for(auto& W:Windows){W.Flow=0;W.Exchange=0;}for(auto& P:Plants)P.Target=0;PressureResidual=0;for(auto& C:Curtains)C.Target=0;if(bSuspended){FieldOpenings.Reset();FieldFrames[0]={};FieldFrames[1]={};bFieldDirty=true;return;}
  // A steady relative-pressure network, not a velocity-field/CFD solver. Exterior
  // east->west wind: windward +1, leeward -.5, side faces -.25. Interior pressure
  // is solved from conservation at each room, including both real exterior doors.
@@ -225,24 +235,22 @@ void ACourseworkVentilation::RebuildFlow()
   W.Exchange=FMath::Abs(O.Flow)+.06f*O.G;}}
  for(const auto& O:Openings){FCollisionQueryParams Q(SCENE_QUERY_STAT(AirOpeningAudit),true);for(const auto& W:Windows)if(W.Proxy.IsValid())Q.AddIgnoredComponent(W.Proxy.Get());FHitResult Hit;GetWorld()->LineTraceSingleByChannel(Hit,O.Center-O.Inward*14,O.Center+O.Inward*16,ECC_Visibility,Q);UE_LOG(LogTemp,Display,TEXT("AIR_OPENING room=%d center=%s inward=%s flow=%.4f obstruction=%s/%s"),O.Room,*O.Center.ToCompactString(),*O.Inward.ToCompactString(),O.Flow,Hit.GetActor()?*Hit.GetActor()->GetName():TEXT("none"),Hit.GetComponent()?*Hit.GetComponent()->GetName():TEXT("none"));}
  for(int32 I=0;I<Links.Num();++I)Links[I].Flow=Edges[Openings.Num()+I].Flow;
+ FieldOpenings.Reset();
+ for(const auto& O:Openings)
+  FieldOpenings.Add({O.Center,O.Inward,O.Flow,O.G,Windows.IsValidIndex(O.Window)?float(Windows[O.Window].Extent.X):42.f,O.Window});
+ bFieldDirty=true;
+ const FCollisionQueryParams PathQuery=AirPathQuery();
  auto AddPath=[&](TArray<FVector> Points,int32 Room,bool Cross,float Inlet,float Outlet,float Flux=0.f)->bool
  {
-  if(Points.Num()<2)return false;
-  // Round navigation corners only when every sampled arc is collision clear.
-  TArray<FVector> Smooth={Points[0]};
-  for(int32 K=1;K<Points.Num()-1;++K){const FVector C=Points[K];const float Radius=FMath::Min(35.f,FMath::Min(FVector::Dist(C,Points[K-1]),FVector::Dist(C,Points[K+1]))*.24f);
-   const FVector A=C+(Points[K-1]-C).GetSafeNormal()*Radius,B=C+(Points[K+1]-C).GetSafeNormal()*Radius;TArray<FVector> Arc={A};
-   for(int32 N=1;N<=6;++N){const float T=N/6.f;Arc.Add(FMath::Lerp(FMath::Lerp(A,C,T),FMath::Lerp(C,B,T),T));}
-   bool Clear=SegmentClear(Smooth.Last(),Arc[0]);for(int32 N=1;N<Arc.Num();++N)Clear&=SegmentClear(Arc[N-1],Arc[N]);
-   if(Clear)Smooth.Append(Arc);else Smooth.Add(C);
-  }Smooth.Add(Points.Last());
-  FFlowPath P;P.Points=MoveTemp(Smooth);P.Room=Room;P.Cross=Cross;P.InletPressure=Inlet;P.OutletPressure=Outlet;P.Born=GetWorld()->GetTimeSeconds();P.Flux=Flux;
-  for(int32 I=1;I<P.Points.Num();++I){if(!SegmentClear(P.Points[I-1],P.Points[I]))return false;P.Length+=FVector::Dist(P.Points[I-1],P.Points[I]);}if(P.Length<15)return false;
-  const int32 Count=Cross?FMath::Clamp(FMath::Max(FMath::CeilToInt(Flux*10.f),FMath::CeilToInt(P.Length/250.f)),2,7):2;
-  for(int32 N=0;N<Count;++N){FVector Offset(0,0,(N%3-1)*4.f);for(int32 K=1;K<P.Points.Num();++K)if(!SegmentClear(P.Points[K-1]+Offset,P.Points[K]+Offset)){Offset=FVector::ZeroVector;break;}P.Offsets.Add(Offset);}
-  for(int32 I=0;I<Previous.Num();++I)if(Previous[I].Cross==P.Cross&&Previous[I].Room==P.Room&&Previous[I].Points[0].Equals(P.Points[0],2)&&Previous[I].Points.Last().Equals(P.Points.Last(),2))
-  {P.Born=Previous[I].Born;P.Motion=Previous[I].Motion;P.Speed=Previous[I].Speed;Previous.RemoveAt(I);++PathReuseCount;break;}
-  Paths.Add(MoveTemp(P));return true;
+  double Length=0.;
+  for(int32 I=1;I<Points.Num();++I)
+  {
+   if(!SegmentClear(Points[I-1],Points[I],PathQuery))return false;
+   Length+=FVector::Dist(Points[I-1],Points[I]);
+  }
+  if(Length<15.)return false;
+  Paths.Add({MoveTemp(Points),Room,Cross,float(Length),Inlet,Outlet,Flux});
+  return true;
  };
  // Trace only along descending room pressure. A doorway cannot simultaneously
  // feed both directions, and an outlet never emits an invented inward stream.
@@ -273,8 +281,8 @@ void ACourseworkVentilation::RebuildFlow()
     UE_LOG(LogTemp,Display,TEXT("AIRFLOW_ROUTE inlet=%s outlet=%s pressure=%.3f->%.3f relative_flux=%.4f rooms=%d"),*In.Center.ToCompactString(),*Out.Center.ToCompactString(),In.Pressure,Out.Pressure,Flux,Rooms.Num());}
   }
  }
- // Single-sided exchange has zero net through-flow: separate short incoming and
- // outgoing traces at the aperture, never a fabricated circular indoor loop.
+ // These aperture checks support the existing room-level ventilation status.
+ // The rendered tracers come from the floor field.
  for(const auto& O:Openings)if(!CrossRooms[O.Room]&&FMath::Abs(O.Flow)<.008f)
  {
   const FVector Low=O.Center-FVector(0,0,5),High=O.Center+FVector(0,0,5);
@@ -288,16 +296,25 @@ void ACourseworkVentilation::RebuildFlow()
  for(auto& C:Curtains)if(auto* Mesh=C.Mesh.Get())for(const auto& W:Windows){const auto P=Mesh->Bounds.Origin;const auto D=P-W.Center;const float Along=FVector::DotProduct(D,W.Inward);const float Lateral=(D-W.Inward*Along).Size();if(W.Amount<.15f||Along< -12||Along>90||Lateral>190)continue;
  const float Strength=CourseworkAirNetwork::Response(W.Exchange)*FMath::Clamp(1-Lateral/240.f,0.f,1.f);const bool Sheer=C.Original.IsValid()&&C.Original->GetBlendMode()==BLEND_Translucent;const float Target=Strength*(Sheer?3.f:1.6f);if(Target>C.Target){C.Target=Target;C.TargetDirection=(W.Flow<-.008f?-1.f:1.f)*W.Inward;}
  }
- // Retain only a short visual tail. Rendering checks the moving door/window
- // collision again, so the retired trail cannot continue through a closed leaf.
- const float Now=GetWorld()->GetTimeSeconds();for(auto& P:Previous){P.Retired=Now;RetiringPaths.Add(MoveTemp(P));++PathRetireCount;}
- if(RetiringPaths.Num()>24)RetiringPaths.RemoveAt(0,RetiringPaths.Num()-24);
- if(IsDisplayed()){for(const auto& P:Paths)if(P.Cross){FString Line;for(const auto& V:P.Points)Line+=V.ToCompactString()+TEXT(";");UE_LOG(LogTemp,Verbose,TEXT("VENTILATION_PATH %s"),*Line);}}
  UE_LOG(LogTemp,Display,TEXT("VENTILATION_FLOW open=%d exterior_doors=%d paths=%d cross=%d balance_error=%.6f"),GetOpenCount(),GetOpenExteriorDoorCount(),Paths.Num(),GetCrossPathCount(),PressureResidual);
 }
 bool ACourseworkVentilation::CheckFlowDirections()const{for(const auto& P:Paths)if(P.Cross&&P.InletPressure<=P.OutletPressure)return false;return PressureResidual<.001f;}
-bool ACourseworkVentilation::CheckPathsClear()const{for(const auto& P:Paths)for(int32 I=1;I<P.Points.Num();++I)if(!SegmentClear(P.Points[I-1],P.Points[I]))return false;return true;}
-bool ACourseworkVentilation::CheckClosedPoses()const{for(const auto& W:Windows)if(W.Amount>.001f||W.Target>.001f||!W.Hinge.IsValid()||!W.Hinge->GetRelativeTransform().Equals(W.Closed,.001f))return false;return true;}
+bool ACourseworkVentilation::CheckPathsClear()const
+{
+ const auto Query=AirPathQuery();
+ for(const auto& P:Paths)
+ {
+  for(int32 I=1;I<P.Points.Num();++I)
+   if(!SegmentClear(P.Points[I-1],P.Points[I],Query))return false;
+ }
+ return true;
+}
+bool ACourseworkVentilation::CheckClosedPoses()const
+{
+ for(const auto& W:Windows)
+  if(W.Amount>.001f||W.Target>.001f||!W.Hinge.IsValid()||!W.Hinge->GetRelativeTransform().Equals(W.Closed,.001f))return false;
+ return true;
+}
 void ACourseworkVentilation::RestoreOriginals()
 {
  for(auto& P:Plants){if(auto* M=P.Mesh.Get())M->SetMaterial(P.Slot,P.Original.Get());P.Target=0;P.Amount=0;}
@@ -333,12 +350,15 @@ bool ACourseworkVentilation::CheckAirflowDrawing()const
 
 FVector ACourseworkVentilation::GetFlowFocus()const
 {
- float Longest=0;FVector Focus=FVector::ZeroVector;for(const auto& P:Paths)if(P.Cross)for(int32 I=1;I<P.Points.Num();++I){const float L=FVector::Dist(P.Points[I-1],P.Points[I]);if(L>Longest){Longest=L;Focus=(P.Points[I-1]+P.Points[I])*.5f;}}return Focus;
+ const FFieldTrail* Longest=nullptr;
+ for(const auto& Field:FieldFrames)for(const auto& Trail:Field.Trails)
+  if(!Longest||Trail.TravelTime>Longest->TravelTime)Longest=&Trail;
+ return Longest?Longest->Points[Longest->Points.Num()/2]:FVector::ZeroVector;
 }
 FString ACourseworkVentilation::GetRenderDiagnostics()const
 {
- FString Result=FString::Printf(TEXT("backend=world-projected translucent trails with view occlusion; relative-pressure network; exterior_wind=(-1,0,0); exterior_doors=%d; residual=%.6f; display=%d segments=%d focus=%s"),GetOpenExteriorDoorCount(),PressureResidual,IsDisplayed(),LastDrawSegments,*GetFlowFocus().ToString());
- Result+=FString::Printf(TEXT("\ntrail_reused=%d trail_retired=%d retiring_now=%d"),PathReuseCount,PathRetireCount,RetiringPaths.Num());
+ FString Result=FString::Printf(TEXT("backend=per-floor steady velocity field with world-projected tracers; relative-pressure network; exterior_wind=(-1,0,0); exterior_doors=%d; residual=%.6f; display=%d segments=%d focus=%s"),GetOpenExteriorDoorCount(),PressureResidual,IsDisplayed(),LastDrawSegments,*GetFlowFocus().ToString());
+ Result+=FString::Printf(TEXT("\nlower_cells=%d upper_cells=%d"),FieldFrames[0].ActiveCells,FieldFrames[1].ActiveCells);
  for(const auto& W:Windows)Result+=FString::Printf(TEXT("\nwindow room=%d pose=%.3f net_flux=%.5f exchange=%.5f response=%.4f"),W.Room,W.Amount,W.Flow,W.Exchange,W.AirResponse);
  for(const auto& P:Paths){Result+=FString::Printf(TEXT("\nlength=%.2f cross=%d room=%d pressure=%.3f->%.3f flux=%.5f"),P.Length,P.Cross,P.Room,P.InletPressure,P.OutletPressure,P.Flux);for(const auto& V:P.Points)Result+=TEXT(" ")+V.ToCompactString();}return Result;
 }
@@ -350,39 +370,64 @@ FVector ACourseworkVentilation::GetResponseSample()const
  return Result;
 }
 
-void ACourseworkVentilation::DrawAirflow(UCanvas* Canvas,APlayerController* PC)
+void ACourseworkVentilation::DrawAirflow(UCanvas* Canvas,APlayerController* PC,int32 Floor,
+ const TArray<TWeakObjectPtr<UPrimitiveComponent>>* HiddenParts,float WidthScale)
 {
- LastDrawSegments=0;if(!Canvas||!PC||VisualWeight<.005f)return;
+ LastDrawSegments=0;if(!Canvas||!PC||bSuspended||VisualWeight<.005f)return;
  FVector Eye;FRotator View;PC->GetPlayerViewPoint(Eye,View);FCollisionQueryParams Q(SCENE_QUERY_STAT(AirflowViewOcclusion),true);
  for(const auto& W:Windows)if(W.Proxy.IsValid())Q.AddIgnoredComponent(W.Proxy.Get());for(TActorIterator<APawn> It(GetWorld());It;++It)Q.AddIgnoredActor(*It);
  for(const auto& O:Originals)if(O.Mesh.IsValid())Q.AddIgnoredComponent(O.Mesh.Get());
- auto Along=[](const FFlowPath& P,float D){for(int32 I=1;I<P.Points.Num();++I){const float L=FVector::Dist(P.Points[I-1],P.Points[I]);if(D<=L)return FMath::Lerp(P.Points[I-1],P.Points[I],L>0?D/L:0.f);D-=L;}return P.Points.Last();};
+ if(HiddenParts)Q.AddIgnoredComponents(*HiddenParts);
  TArray<FCanvasUVTri> Triangles;
  const float Time=GetWorld()->GetTimeSeconds();
- auto DrawPath=[&](const FFlowPath& P,int32 Index){const bool Retired=P.Retired>=0;const float Strength=Retired?.45f:GetRoomStrength(P.Room),Fade=FMath::SmoothStep(0.f,.4f,Time-P.Born)*(Retired?1-FMath::SmoothStep(0.f,.45f,Time-P.Retired):1);if(Strength<.01f)return;
- const float Tail=P.Cross?74.f:45.f;const int32 Count=P.Offsets.Num();for(int32 N=0;N<Count;++N){const float Head=FMath::Fmod(P.Motion+P.Length*(N+.23f*Index)/Count,P.Length+80.f);
- for(int32 K=0;K<12;++K){const float T=float(K)/12,D=Head-(1-T)*Tail,D2=D+Tail/12;if(D<0||D2>P.Length)continue;const FVector A=Along(P,D)+P.Offsets[N],B=Along(P,D2)+P.Offsets[N],Mid=(A+B)*.5f;FVector2D ScreenA,ScreenB;
- if(Retired&&!SegmentClear(A,B))continue;
- const float Distance=FVector::Dist(Eye,Mid);if(Distance<90.f)continue;
- if(!PC->ProjectWorldLocationToScreen(A,ScreenA)||!PC->ProjectWorldLocationToScreen(B,ScreenB))continue;
- FHitResult Hit;if(GetWorld()->LineTraceSingleByChannel(Hit,Eye,Mid,ECC_Visibility,Q)&&FVector::Dist(Hit.ImpactPoint,Mid)>2.f)continue;
- const FVector2D Delta=(ScreenB-ScreenA).GetSafeNormal(),Right(-Delta.Y,Delta.X);
- const float Width=FMath::Clamp(360.f/Distance,.8f,1.8f)*Canvas->SizeY/900.f;
- const float Alpha=VisualWeight*Fade*.64f*(.12f+.88f*T*T)*FMath::Clamp(Strength*2,0.f,1.f)*FMath::SmoothStep(90.f,140.f,Distance);
- const FLinearColor Color(.65f,.82f,.84f,Alpha);
- FCanvasUVTri A0;A0.V0_Pos=ScreenA-Right*Width;A0.V1_Pos=ScreenA+Right*Width;A0.V2_Pos=ScreenB+Right*Width;A0.V0_Color=A0.V1_Color=A0.V2_Color=Color;A0.V0_UV=A0.V1_UV=A0.V2_UV=FVector2D::ZeroVector;
- FCanvasUVTri B0=A0;B0.V1_Pos=ScreenB+Right*Width;B0.V2_Pos=ScreenB-Right*Width;Triangles.Add(A0);Triangles.Add(B0);++LastDrawSegments;
- }}};
- for(int32 I=0;I<Paths.Num();++I)DrawPath(Paths[I],I);
- for(int32 I=0;I<RetiringPaths.Num();++I)DrawPath(RetiringPaths[I],I);
+ auto DrawField=[&](const FFieldFrame& Field,float Weight)
+ {
+  if(Weight<.01f)return;
+  for(const auto& Trail:Field.Trails)
+  {
+   if(Trail.Window!=INDEX_NONE &&
+      (Windows[Trail.Window].Target<.5f || !WindowOpeningBounds(Windows[Trail.Window]).IsInsideOrOn(
+        Windows[Trail.Window].FixedTransform.InverseTransformPosition(Trail.Aperture))))continue;
+   const float Head=FMath::Fmod(Time+Trail.Phase,Trail.TravelTime+.5f);
+   const float Position=Head/.12f;
+   const int32 End=FMath::FloorToInt(Position);
+   const float Fraction=Position-End;
+   for(int32 K=0;K<8;++K)
+   {
+    const int32 I=End-K;
+    if(I<0||I+1>=Trail.Points.Num())continue;
+    const FVector A=I>0?FMath::Lerp(Trail.Points[I-1],Trail.Points[I],Fraction):Trail.Points[0];
+    const FVector B=FMath::Lerp(Trail.Points[I],Trail.Points[I+1],Fraction),Mid=(A+B)*.5;
+    const double Distance=FVector::Dist(Eye,Mid);
+    if(Distance<70.)continue;
+    FVector2D ScreenA,ScreenB;
+    if(!PC->ProjectWorldLocationToScreen(A,ScreenA)||!PC->ProjectWorldLocationToScreen(B,ScreenB))continue;
+    FHitResult Hit;
+    if(GetWorld()->LineTraceSingleByChannel(Hit,Eye,Mid,ECC_Visibility,Q)&&FVector::Dist(Hit.ImpactPoint,Mid)>2.)continue;
+    const FVector2D Delta=(ScreenB-ScreenA).GetSafeNormal(),Right(-Delta.Y,Delta.X);
+    const float Width=(.82f+.28f*Trail.Strength)*Canvas->SizeY/900.f*WidthScale;
+    const float Alpha=VisualWeight*Weight*(.49f+.39f*Trail.Strength)*(1.f-K/8.f);
+    const FLinearColor Color(.56f,.86f,.90f,Alpha);
+    FCanvasUVTri A0;A0.V0_Pos=ScreenA-Right*Width;A0.V1_Pos=ScreenA+Right*Width;A0.V2_Pos=ScreenB+Right*Width;
+    A0.V0_Color=A0.V1_Color=A0.V2_Color=Color;A0.V0_UV=A0.V1_UV=A0.V2_UV=FVector2D::ZeroVector;
+    FCanvasUVTri B0=A0;B0.V1_Pos=ScreenB+Right*Width;B0.V2_Pos=ScreenB-Right*Width;
+    Triangles.Add(A0);Triangles.Add(B0);++LastDrawSegments;
+   }
+  }
+ };
+ for(int32 Layer=0;Layer<2;++Layer)
+ {
+  if(Floor!=INDEX_NONE&&Floor!=Layer)continue;
+  DrawField(FieldFrames[Layer],FMath::Clamp(FieldAge/.3f,0.f,1.f));
+ }
  if(Triangles.Num()){FCanvasTriangleItem Item(Triangles,GWhiteTexture);Item.BlendMode=SE_BLEND_Translucent;Canvas->DrawItem(Item);}
 }
 bool ACourseworkVentilation::CheckPolishState()const
 {
- for(const auto& P:Paths)if(!FMath::IsFinite(P.Motion)||!FMath::IsFinite(P.Speed)||P.Motion<0||P.Motion>P.Length+80.f||P.Speed<23||P.Speed>101)return false;
+ for(const auto& Field:FieldFrames)if(!FMath::IsFinite(Field.Residual)||Field.Residual>.003f)return false;
  for(const auto& C:Curtains)if(!FMath::IsFinite(C.Amount)||C.Amount<0||C.Amount>3.01f||C.Direction.Size()>1.01f)return false;
  for(const auto& W:Windows)if(auto* A=W.Audio.Get())if(A->VolumeMultiplier<0||A->VolumeMultiplier>.261f||A->PitchMultiplier<.97f||A->PitchMultiplier>1.03f||!A->AttenuationOverrides.bEnableOcclusion)return false;
- return RetiringPaths.Num()<=24;
+ return true;
 }
 
 bool ACourseworkVentilation::CheckCurtains(bool Moving)const

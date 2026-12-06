@@ -12,6 +12,7 @@ class UAudioComponent;
 class USoundWave;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
+struct FCollisionQueryParams;
 
 // Runtime teaching model: prescribed exterior wind + open-window/door connectivity.
 // Air exchange levels and paths are illustrative, not a CFD/ACH calculation.
@@ -45,6 +46,10 @@ public:
     int32 GetPathCount()const{return Paths.Num();}
     int32 GetCrossPathCount()const;
     bool CheckPathsClear()const;
+    bool CheckFieldCoverage(int32 Floor) const;
+    bool CheckFieldTraces() const;
+    bool CheckLowerWindowTransitions(int32 Room) const;
+    uint32 GetFieldSignature(int32 Floor) const;
     bool CheckFlowDirections()const;
     float GetPressureResidual()const{return PressureResidual;}
     int32 GetOpenExteriorDoorCount()const;
@@ -53,8 +58,8 @@ public:
     FString GetRenderDiagnostics()const;
     FVector GetResponseSample()const;
     bool CheckPolishState()const;
-    FIntPoint GetTrailTransitionCounts()const{return {PathReuseCount,PathRetireCount};}
-    void DrawAirflow(UCanvas* Canvas,APlayerController* Controller);
+    void DrawAirflow(UCanvas* Canvas, APlayerController* Controller, int32 Floor = INDEX_NONE,
+        const TArray<TWeakObjectPtr<UPrimitiveComponent>>* HiddenParts = nullptr, float WidthScale = 1.f);
     bool CheckClosedPoses()const;
     bool CheckWindowGeometry(int32 Index,bool Open)const;
     int32 GetCurtainCount()const{return Curtains.Num();}
@@ -74,6 +79,7 @@ private:
         TWeakObjectPtr<UBoxComponent> Proxy;
         TWeakObjectPtr<UAudioComponent> Audio;
         FVector Center,Inward,Travel,Axis,Extent;
+        FVector ClosedPaneCenter;
         float Angle=0,Area=0;
         FString LocationLabel;
         FTransform Closed;
@@ -82,7 +88,40 @@ private:
     };
     struct FOriginal {TWeakObjectPtr<UStaticMeshComponent> Mesh;bool Visible,Hidden;ECollisionEnabled::Type Collision;};
     struct FDoor {TWeakObjectPtr<UStaticMeshComponent> Mesh;FTransform Closed;FVector Portal;int32 A,B;float Amount=0;};
-    struct FFlowPath {TArray<FVector> Points,Offsets;int32 Room=0;bool Cross=false;float Length=0,Born=0,InletPressure=0,OutletPressure=0,Flux=0,Motion=0,Speed=24,Retired=-1;};
+    struct FFlowPath
+    {
+        TArray<FVector> Points;
+        int32 Room=0;
+        bool Cross=false;
+        float Length=0,InletPressure=0,OutletPressure=0,Flux=0;
+    };
+    struct FFieldOpening
+    {
+        FVector Center, Inward;
+        float Flow, Conductance, HalfWidth;
+        int32 Window = INDEX_NONE;
+    };
+    struct FFieldTrail
+    {
+        TArray<FVector> Points;
+        float Phase = 0.f, TravelTime = 0.f, Strength = 0.f;
+        int32 Window = INDEX_NONE;
+        FVector Aperture = FVector::ZeroVector;
+        bool bEntering = false;
+    };
+    struct FFieldTopology
+    {
+        TArray<FIntVector4> Neighbors;
+        TArray<int32> Components;
+        int32 ComponentCount = 0;
+    };
+    struct FFieldFrame
+    {
+        TArray<FFieldTrail> Trails;
+        uint32 Signature = 0;
+        float Residual = 0.f;
+        int32 ActiveCells = 0;
+    };
     struct FPlant {TWeakObjectPtr<UStaticMeshComponent> Mesh;TWeakObjectPtr<UMaterialInterface> Original;TWeakObjectPtr<UMaterialInstanceDynamic> Material;FTransform Transform;int32 Slot=0;float Target=0,Amount=0;FVector Direction=FVector::ZeroVector,TargetDirection=FVector::ZeroVector;};
     TArray<FPlant> Plants;
     TArray<FPlant> Curtains;
@@ -98,7 +137,12 @@ private:
     TArray<FOriginal> Originals;
     TArray<FDoor> Doors;
     TArray<FFlowPath> Paths;
-    TArray<FFlowPath> RetiringPaths;
+    TArray<FFieldOpening> FieldOpenings;
+    FFieldTopology FieldTopology[2];
+    FFieldFrame FieldFrames[2];
+    uint32 FieldDoorState = MAX_uint32;
+    bool bFieldDirty = true;
+    float FieldAge = 0.f;
     TArray<float> RoomTarget,RoomStrength;
     TArray<bool> CrossRooms;
     TMap<const UPrimitiveComponent*,int32> WindowLookup;
@@ -108,10 +152,16 @@ private:
     float RebuildElapsed=0,VisualWeight=0;
     float PressureResidual=0;
     int32 LastDrawSegments=0;
-    int32 PathReuseCount=0,PathRetireCount=0;
     uint64 LastState=MAX_uint64;
     bool bDisplay=false,bSuspended=false,bRestored=false;
     void RebuildFlow();
+    FCollisionQueryParams AirPathQuery() const;
     bool SegmentClear(const FVector& A,const FVector& B)const;
+    bool SegmentClear(const FVector& A,const FVector& B,const FCollisionQueryParams& Query)const;
+    void RebuildAirfield();
+    void BuildFieldTopology(int32 Floor, const FCollisionQueryParams& Query);
+    void SolveFieldFloor(int32 Floor, const FCollisionQueryParams& Query);
+    FBox WindowOpeningBounds(const FWindow& Window) const;
+    bool WindowApertureIsClear(int32 Window, const FVector& Point, const FCollisionQueryParams& Query) const;
     TArray<FVector> FindAirPath(FVector Start,FVector End)const;
 };

@@ -51,7 +51,7 @@ void ACourseworkHUD::RefreshLightInteraction()
 }
 void ACourseworkHUD::BeginInteract()
 {
-    if(PanelMode!=0||bLightKeyHeld)return;
+    if(PanelMode!=0||IsOverviewActive()||bLightKeyHeld)return;
     UpdateInteraction();
     if(TargetLightRoom==INDEX_NONE){Interact();return;}
     HeldLightRoom=TargetLightRoom;
@@ -105,6 +105,7 @@ void ACourseworkHUD::CancelLightInteraction()
 }
 void ACourseworkHUD::AdjustHeldLight(float Delta)
 {
+    if(IsOverviewActive()){ZoomOverview(Delta);return;}
     if(FMath::IsNearlyZero(Delta)||!bLightKeyHeld||!IsHeldLightValid()||GetWorld()->GetRealTimeSeconds()-LightKeyPressedAt<.3)return;
     bLightDimming=true;
     auto* PC=GetOwningPlayerController();const bool Fine=PC->IsInputKeyDown(EKeys::LeftShift)||PC->IsInputKeyDown(EKeys::RightShift);

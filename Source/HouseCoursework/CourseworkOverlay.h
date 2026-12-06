@@ -42,6 +42,8 @@ private:
     UPROPERTY() TObjectPtr<UTextBlock> Interaction;
     UPROPERTY() TObjectPtr<UTextBlock> Toast;
     UPROPERTY() TObjectPtr<UBorder> SafetyBanner;
+    UPROPERTY() TObjectPtr<UBorder> OverviewHint;
+    UPROPERTY() TObjectPtr<UTextBlock> OverviewFloorHint;
     UPROPERTY() TObjectPtr<UTextBlock> SafetyText;
     UPROPERTY() TObjectPtr<UTextBlock> PanelTitle;
     UPROPERTY() TObjectPtr<UTextBlock> PanelBody;
@@ -88,4 +90,5 @@ private:
     UFUNCTION() void SpeedChanged(float Value);
     UFUNCTION() void FloorOne();
     UFUNCTION() void FloorTwo();
+    UFUNCTION() void OpenOverview();
 };

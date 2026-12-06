@@ -102,6 +102,14 @@ void ACourseworkHUD::BeginPlay()
     Escape.bExecuteWhenPaused = true;
     auto& Map = InputComponent->BindKey(EKeys::M, IE_Pressed, this, &ACourseworkHUD::ToggleMap);
     Map.bExecuteWhenPaused = true;
+    auto& Overview = InputComponent->BindKey(EKeys::V, IE_Pressed, this, &ACourseworkHUD::ToggleOverview);
+    Overview.bConsumeInput = false;
+    auto& TopView = InputComponent->BindKey(EKeys::T, IE_Pressed, this, &ACourseworkHUD::ToggleOverviewTopView);
+    TopView.bConsumeInput = false;
+    InputComponent->BindKey(EKeys::One, IE_Pressed, this, &ACourseworkHUD::ShowOverviewExterior).bConsumeInput = false;
+    InputComponent->BindKey(EKeys::Two, IE_Pressed, this, &ACourseworkHUD::ShowOverviewUpperFloor).bConsumeInput = false;
+    InputComponent->BindKey(EKeys::Three, IE_Pressed, this, &ACourseworkHUD::ShowOverviewGroundFloor).bConsumeInput = false;
+    InputComponent->BindKey(EKeys::F, IE_Pressed, this, &ACourseworkHUD::ToggleOverviewAirflow).bConsumeInput = false;
     InputComponent->BindKey(EKeys::G,IE_Pressed,this,&ACourseworkHUD::ToggleEnergyMapLayer);
     auto& Action = InputComponent->BindKey(EKeys::E, IE_Pressed, this, &ACourseworkHUD::BeginInteract);
     Action.bConsumeInput = true;
@@ -199,6 +207,7 @@ void ACourseworkHUD::BeginPlay()
 
 void ACourseworkHUD::EndPlay(const EEndPlayReason::Type Reason)
 {
+    LeaveOverview(Reason == EEndPlayReason::Destroyed);
     RestoreHousehold();
     SetSmartLightingScene(0);
     RestoreDaylight();
@@ -257,6 +266,7 @@ void ACourseworkHUD::SetPanel(int32 NewPanel)
     NewPanel = FMath::Clamp(NewPanel, 0, 9);
     if(NewPanel==1)NewPanel=6; // Legacy entry now opens the main lighting page.
     const bool bOpen = NewPanel != 0;
+    if(bOpen)LeaveOverview();
     if(bOpen)CancelLightInteraction();
     if (bOpen != bMenuInputBlocked)
     {
@@ -291,7 +301,11 @@ void ACourseworkHUD::SetPanel(int32 NewPanel)
 }
 
 void ACourseworkHUD::ToggleControls() { SetPanel(PanelMode == 0 ? (IsSafetyDrillRunning()?7:6) : 0); }
-void ACourseworkHUD::TogglePause() { SetPanel(PanelMode == 0 ? 2 : 0); }
+void ACourseworkHUD::TogglePause()
+{
+    if(IsOverviewActive()){LeaveOverview();return;}
+    SetPanel(PanelMode == 0 ? 2 : 0);
+}
 void ACourseworkHUD::ToggleMap()
 {
     if (PanelMode == 5) SetPanel(0);
@@ -329,8 +343,10 @@ void ACourseworkHUD::Tick(float DeltaSeconds)
     TickSmartLighting(DeltaSeconds);
     TickSolar(DeltaSeconds);
     if(Ventilation)Ventilation->Suspend(IsSafetyDrillRunning());
+    TickIndoorEnvironment(DeltaSeconds);
+    TickOverview();
     TickLightInteraction();
-    if (PanelMode == 0 && HintElapsed >= 0.075f) { HintElapsed = 0; UpdateInteraction(); }
+    if (PanelMode == 0 && !IsOverviewActive() && HintElapsed >= 0.075f) { HintElapsed = 0; UpdateInteraction(); }
     if (Overlay && GetWorld()->GetRealTimeSeconds() > ToastUntil) Overlay->SetToast(TEXT(""));
     if(TestMode==TEXT("startup"))TickStartupAcceptance();
     else if (!TestMode.IsEmpty()) TickAcceptanceTest();
@@ -340,6 +356,7 @@ void ACourseworkHUD::UpdateInteraction()
 {
     bTargetSafetyIsolator=false;
     TargetActor.Reset(); TargetComponent.Reset(); TargetLabel.Empty();TargetLightRoom=INDEX_NONE;TargetLightFixture.Reset();TargetWindow=INDEX_NONE;TargetAppliance=INDEX_NONE;
+    if(IsOverviewActive())return;
     if(bLightKeyHeld){RefreshLightInteraction();return;}
     auto* PC = GetOwningPlayerController();
     if (!PC || !PC->GetPawn()) return;
@@ -494,7 +511,7 @@ bool ACourseworkHUD::InvokeFurniture(AActor* Actor, UStaticMeshComponent* Compon
 
 void ACourseworkHUD::Interact()
 {
-    if (PanelMode != 0 || GetWorld()->GetRealTimeSeconds() < NextInteractionTime) return;
+    if (PanelMode != 0 || IsOverviewActive() || GetWorld()->GetRealTimeSeconds() < NextInteractionTime) return;
     UpdateInteraction();
     if(bTargetSafetyIsolator){IsolateKitchenHeat();NextInteractionTime=GetWorld()->GetRealTimeSeconds()+.3;UpdateInteraction();return;}
     if(TargetAppliance!=INDEX_NONE){if(IsSafetyDrillRunning()){ShowToast(TEXT("演练期间请优先疏散"));return;}ToggleAppliance(TargetAppliance);NextInteractionTime=GetWorld()->GetRealTimeSeconds()+.25;UpdateInteraction();return;}
@@ -576,6 +593,8 @@ void ACourseworkHUD::TickAcceptanceTest()
     auto* PC = GetOwningPlayerController();
     auto* Character = PC ? Cast<ACharacter>(PC->GetPawn()) : nullptr;
     if (!Character || GetWorld()->GetRealTimeSeconds() - TestStartTime < 3) return;
+    if(TestMode==TEXT("overview")){TickOverviewAcceptance();return;}
+    if(TestMode==TEXT("overview_section")){TickOverviewSectionAcceptance();return;}
     if(TestMode.StartsWith(TEXT("lighting_state_"))) { TickLightingStateAcceptance(); return; }
     if(TestMode==TEXT("ventilation_perf")){TickVentilationPerformance();return;}
     if(TestMode==TEXT("ventilation")||TestMode==TEXT("ventilation_view")||TestMode==TEXT("ventilation_polish")){TickVentilationAcceptance();return;}
@@ -587,6 +606,8 @@ void ACourseworkHUD::TickAcceptanceTest()
     if(TestMode==TEXT("daylight")){TickDaylightAcceptance();return;}
     if(TestMode==TEXT("energy")){TickEnergyAcceptance();return;}
     if(TestMode==TEXT("solar")){TickSolarAcceptance();return;}
+    if(TestMode==TEXT("storage")){TickStorageAcceptance();return;}
+    if(TestMode==TEXT("indoor")){TickIndoorAcceptance();return;}
     if(TestMode==TEXT("household_weather")){TickHouseholdAcceptance();return;}
     if(TestMode==TEXT("rain")||TestMode==TEXT("rain_brightness")){TickRainAcceptance();return;}
     if(TestMode==TEXT("lamp_glare")||TestMode==TEXT("rain_polish")||TestMode==TEXT("rain_profile")||TestMode==TEXT("weather_exterior")){TickRainPolishAcceptance();return;}

@@ -1,7 +1,7 @@
 ﻿param(
     [string]$GameRoot='D:\HouseCoursework_Team\Artifacts\ClockFoundation\Windows',
     [string]$EvidenceRoot='D:\HouseCoursework_Team\Saved\Acceptance\ClockFoundation',
-    [ValidateSet('fire_spread','safety_response','celestial','night_guidance','ventilation_polish','lamp_glare','weather_exterior','rain_polish','rain_profile','rain_brightness','rain','linkage','interaction','fixture','household_weather','clock','daylight','environment_regression','smart_lighting','ventilation','energy','solar','ui_transitions','daylight_sweep','dial','startup','day_cycle','drill_restore','evacuation','evacuation_upper','evacuation_blocked')][string]$Mode='clock',
+    [ValidateSet('fire_spread','safety_response','celestial','night_guidance','ventilation_polish','lamp_glare','weather_exterior','rain_polish','rain_profile','rain_brightness','rain','linkage','interaction','fixture','household_weather','clock','daylight','environment_regression','smart_lighting','ventilation','energy','solar','ui_transitions','daylight_sweep','dial','startup','day_cycle','drill_restore','evacuation','evacuation_upper','evacuation_blocked','overview','overview_section','storage','indoor')][string]$Mode='clock',
     [int]$Height=720,
     [string[]]$ExtraArguments=@()
 )
@@ -17,7 +17,11 @@ $names.fire_spread='FireSpread.json'
 $names.safety_response='SafetyResponse.json'
 $names.celestial='CelestialAcceptance.json'
 $names.night_guidance='NightGuidance.json'
-$normal='D:\HouseCoursework_Build\Windows\HouseCoursework\Saved\Lighting\room_lighting.json'
+$names.overview='OverviewAcceptance.json'
+$names.overview_section='OverviewSectionAcceptance.json'
+$names.storage='StorageAcceptance.json'
+$names.indoor='IndoorAcceptance.json'
+$normal=Join-Path $saved 'Lighting\room_lighting.json'
 $before=if(Test-Path -LiteralPath $normal){(Get-FileHash -LiteralPath $normal).Hash}else{'missing'}
 $started=Get-Date
 $arguments=@(('-HouseTest='+$Mode),('-HouseLightingProfile=clock_'+[guid]::NewGuid().ToString('N')),'-HouseTypography=4','-RenderOffscreen','-d3d12','-windowed',('-ResX='+[int][Math]::Round($Height*16/9)),('-ResY='+$Height),'-ForceRes','-unattended',('-abslog='+(Join-Path $EvidenceRoot ($Mode+'_'+$Height+'.log'))))

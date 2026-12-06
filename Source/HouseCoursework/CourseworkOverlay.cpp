@@ -96,6 +96,22 @@ void UCourseworkOverlay::NativeOnInitialized()
     SafetyText->SetColorAndOpacity(FSlateColor(FLinearColor(.95f,.67f,.45f)));
     SafetyBanner->AddChild(SafetyText);
     Place(Root,SafetyBanner,FVector2D(.5f,0),FVector2D(.5f,0),FVector2D(0,24));
+    OverviewHint=WidgetTree->ConstructWidget<UBorder>();
+    OverviewHint->SetBrushColor(FLinearColor(.022f,.026f,.028f,.87f));
+    OverviewHint->SetPadding(FMargin(16,8));
+    OverviewHint->SetVisibility(ESlateVisibility::Collapsed);
+    auto* OverviewReadout=WidgetTree->ConstructWidget<UVerticalBox>();
+    OverviewHint->AddChild(OverviewReadout);
+    const FString OverviewFont=FPaths::ProjectContentDir()/TEXT("Slate/Fonts/LXGWWenKai-Light.ttf");
+    OverviewFloorHint=MakeText(WidgetTree,TEXT(""),18);
+    OverviewFloorHint->SetFont(FSlateFontInfo(OverviewFont,18));
+    OverviewFloorHint->SetJustification(ETextJustify::Center);
+    OverviewReadout->AddChildToVerticalBox(OverviewFloorHint)->SetPadding(FMargin(0,0,0,4));
+    auto* OverviewKeys=MakeText(WidgetTree,TEXT("1 完整住宅    2 二楼剖面    3 一楼剖面\n右键旋转    滚轮缩放    T 俯视    V / Esc 返回"),16);
+    OverviewKeys->SetFont(FSlateFontInfo(OverviewFont,16));
+    OverviewKeys->SetJustification(ETextJustify::Center);
+    OverviewReadout->AddChildToVerticalBox(OverviewKeys);
+    Place(Root,OverviewHint,FVector2D(.5f,0),FVector2D(.5f,0),FVector2D(0,24));
 
     auto* Width = WidgetTree->ConstructWidget<USizeBox>();
     PanelWidth = Width;
@@ -151,7 +167,7 @@ void UCourseworkOverlay::NativeTick(const FGeometry& Geometry,float DeltaTime)
         SafetyBanner->SetVisibility(OwnerHUD->GetSafetyState()!=0 && OwnerHUD->GetPanel()==0?ESlateVisibility::HitTestInvisible:ESlateVisibility::Collapsed);
         SafetyText->SetText(FText::FromString(OwnerHUD->GetSafetyStatus()));
     }
-    const bool Show=bInteractionWanted && OwnerHUD && OwnerHUD->GetPanel()==0;
+    const bool Show=bInteractionWanted && OwnerHUD && OwnerHUD->GetPanel()==0 && !OwnerHUD->IsOverviewActive();
     InteractionOpacity=FMath::FInterpConstantTo(InteractionOpacity,Show?1.f:0.f,DeltaTime,Show?9.f:7.f);
     if(InteractionCard)
     {
@@ -189,9 +205,19 @@ void UCourseworkOverlay::RefreshPanel()
 {
     if (!Panel || !OwnerHUD) return;
     const int32 Mode = OwnerHUD->GetPanel();
+    const bool bOverview = OwnerHUD->IsOverviewActive();
     Panel->SetVisibility(Mode == 0 ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);
     if(Mode!=0) { InteractionOpacity=0; InteractionCard->SetRenderOpacity(0); InteractionCard->SetVisibility(ESlateVisibility::Collapsed); }
-    MiniMap->SetVisibility(Mode==0?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
+    MiniMap->SetVisibility(Mode==0&&!bOverview?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
+    OverviewHint->SetVisibility(bOverview?ESlateVisibility::HitTestInvisible:ESlateVisibility::Collapsed);
+    if(bOverview)
+    {
+        const TCHAR* SectionNames[]={TEXT("完整住宅"),TEXT("二楼剖面"),TEXT("一楼剖面")};
+        const int32 Section=OwnerHUD->GetOverviewSection();
+        FString Title=SectionNames[Section];
+        if(Section!=0)Title+=OwnerHUD->IsAirflowDisplayed()?TEXT("   ·   F 隐藏气流"):TEXT("   ·   F 显示气流");
+        OverviewFloorHint->SetText(FText::FromString(Title));
+    }
     Toast->SetVisibility(Mode==0?ESlateVisibility::HitTestInvisible:ESlateVisibility::Collapsed);
     MapArea->SetVisibility(Mode==5?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
     PanelWidth->SetWidthOverride(Mode==5?(OwnerHUD->IsEnergyMapLayer()?1200:1000):960);
@@ -241,7 +267,7 @@ void UCourseworkOverlay::RefreshPanel()
     else if (Mode == 3)
     {
         PanelTitle->SetText(FText::FromString(TEXT("操作帮助")));
-        PanelBody->SetText(FText::FromString(TEXT("WASD 移动    鼠标观察\nE 操作物件    按住 E 滚轮调光\nM 地图    Tab 控制面板    Esc 暂停")));
+        PanelBody->SetText(FText::FromString(TEXT("WASD 移动    鼠标观察\nE 操作物件    按住 E 滚轮调光\nM 地图    V 住宅总览    Tab 控制面板    Esc 暂停")));
         AddButton(TEXT("返回住宅"), GET_FUNCTION_NAME_CHECKED(UCourseworkOverlay, ClosePanel));
     }
     else if (Mode == 4)
@@ -303,7 +329,19 @@ void UCourseworkOverlay::RefreshPanel()
             Height->AddChild(Button);
             auto* FloorSlot=Floors->AddChildToHorizontalBox(Height); FloorSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill)); FloorSlot->SetPadding(FMargin(Floor==0?0:4,0,Floor==0?4:0,0));
         }
-        AddButton(TEXT("返回"),GET_FUNCTION_NAME_CHECKED(UCourseworkOverlay,ClosePanel));
+        if(OwnerHUD->IsSafetyDrillRunning()||OwnerHUD->IsEnergyMapLayer())
+            AddButton(TEXT("返回"),GET_FUNCTION_NAME_CHECKED(UCourseworkOverlay,ClosePanel));
+        else
+        {
+            auto* Footer=WidgetTree->ConstructWidget<UHorizontalBox>();
+            Buttons->AddChildToVerticalBox(Footer)->SetPadding(FMargin(0,4));
+            auto* OverviewSlot=Footer->AddChildToHorizontalBox(MakePanelButton(TEXT("住宅总览  V"),GET_FUNCTION_NAME_CHECKED(UCourseworkOverlay,OpenOverview)));
+            OverviewSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+            OverviewSlot->SetPadding(FMargin(0,0,6,0));
+            auto* BackSlot=Footer->AddChildToHorizontalBox(MakePanelButton(TEXT("返回"),GET_FUNCTION_NAME_CHECKED(UCourseworkOverlay,ClosePanel)));
+            BackSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+            BackSlot->SetPadding(FMargin(6,0,0,0));
+        }
     }
 }
 
@@ -339,6 +377,11 @@ bool UCourseworkOverlay::CheckLightFeedback(int32 Room,bool Dimming)const
 FReply UCourseworkOverlay::NativeOnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
 {
     if(OwnerHUD&&OwnerHUD->GetPanel()==5&&Event.GetKey()==EKeys::G){OwnerHUD->ToggleEnergyMapLayer();return FReply::Handled();}
+    if(OwnerHUD&&OwnerHUD->GetPanel()==5&&Event.GetKey()==EKeys::V)
+    {
+        if(!Event.IsRepeat()&&!OwnerHUD->IsEnergyMapLayer())OwnerHUD->ToggleOverview();
+        return FReply::Handled();
+    }
     if(OwnerHUD && Event.GetKey()==EKeys::M)
     {
         OwnerHUD->ToggleMap();
@@ -371,6 +414,7 @@ void UCourseworkOverlay::SensitivityChanged(float Value) { if (OwnerHUD) OwnerHU
 void UCourseworkOverlay::SpeedChanged(float Value) { if (OwnerHUD) OwnerHUD->ApplySpeed(Value); }
 void UCourseworkOverlay::FloorOne() { if(OwnerHUD) OwnerHUD->SelectMapFloor(0); }
 void UCourseworkOverlay::FloorTwo() { if(OwnerHUD) OwnerHUD->SelectMapFloor(1); }
+void UCourseworkOverlay::OpenOverview() { if(OwnerHUD) OwnerHUD->ToggleOverview(); }
 
 
 void UCourseworkOverlay::Lights(){if(OwnerHUD)OwnerHUD->SetPanel(6);}

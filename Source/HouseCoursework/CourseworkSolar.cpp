@@ -100,5 +100,9 @@ void ACourseworkHUD::TickSolar(float DeltaSeconds)
     // Fixed solar time still consumes energy. Seeking supplies no elapsed time.
     // DeltaSeconds follows game time; native pause policy additionally gates it.
     if(!IsEnergySuspended()&&FMath::IsFinite(DeltaSeconds)&&DeltaSeconds>0)
-        SolarMeter.Add(SolarFlow,double(DeltaSeconds)*1440./Clock.DayMinutes,LightingW,ApplianceW,AppCount);
+    {
+        const double SimulationSeconds = double(DeltaSeconds) * 1440. / Clock.DayMinutes;
+        Battery.Dispatch(SolarFlow, SimulationSeconds);
+        SolarMeter.Add(SolarFlow, SimulationSeconds, LightingW, ApplianceW, AppCount);
+    }
 }

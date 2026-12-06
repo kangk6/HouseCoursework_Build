@@ -5,6 +5,7 @@
 struct FCourseworkSolarFlow
 {
     double Generation=0,Load=0,SelfUse=0,Import=0,Export=0;
+    double ChargeWatts=0,DischargeWatts=0;
     static FCourseworkSolarFlow Balance(double PV,double Demand)
     {
         FCourseworkSolarFlow R;
@@ -15,15 +16,46 @@ struct FCourseworkSolarFlow
         return R;
     }
 };
+
+struct FCourseworkBattery
+{
+    static constexpr double CapacityKWh = 5.;
+    static constexpr double LimitWatts = 1500.;
+    static constexpr double ChargeEfficiency = .95;
+    static constexpr double DischargeEfficiency = .95;
+    double StoredKWh = 0.;
+    bool bEnabled = false;
+
+    void Dispatch(FCourseworkSolarFlow& Flow, double Seconds)
+    {
+        if (!bEnabled || !FMath::IsFinite(Seconds) || Seconds <= 0.) return;
+        const double WattSecondsToKWh = Seconds / 3600000.;
+        if (WattSecondsToKWh <= 0.) return;
+
+        const double ChargeKWh = FMath::Min(FMath::Min(Flow.Export, LimitWatts) * WattSecondsToKWh,
+            (CapacityKWh - StoredKWh) / ChargeEfficiency);
+        const double DischargeKWh = FMath::Min(FMath::Min(Flow.Import, LimitWatts) * WattSecondsToKWh,
+            StoredKWh * DischargeEfficiency);
+        Flow.ChargeWatts = ChargeKWh / WattSecondsToKWh;
+        Flow.DischargeWatts = DischargeKWh / WattSecondsToKWh;
+        Flow.Export = FMath::Max(0., Flow.Export - Flow.ChargeWatts);
+        Flow.Import = FMath::Max(0., Flow.Import - Flow.DischargeWatts);
+        StoredKWh = FMath::Clamp(StoredKWh + ChargeKWh * ChargeEfficiency - DischargeKWh / DischargeEfficiency,
+            0., CapacityKWh);
+    }
+};
+
 struct FCourseworkSolarMeter
 {
     static constexpr int32 ApplianceSlots=4;
     double Seconds=0,Generation=0,Load=0,SelfUse=0,Import=0,Export=0;
     double Lighting=0;
+    double ChargeKWh=0,DischargeKWh=0;
     double Appliances[ApplianceSlots]={0,0,0,0};
     void Reset()
     {
         Seconds=Generation=Load=SelfUse=Import=Export=Lighting=0;
+        ChargeKWh=DischargeKWh=0;
         for(double& Value:Appliances)Value=0;
     }
     void Add(const FCourseworkSolarFlow& Flow,double SimulationSeconds,double LightingWatts=0,const double* ApplianceWatts=nullptr,int32 ApplianceCount=0)
@@ -32,6 +64,7 @@ struct FCourseworkSolarMeter
         Seconds+=SimulationSeconds;const double K=SimulationSeconds/3600000.;
         Generation+=Flow.Generation*K;Load+=Flow.Load*K;SelfUse+=Flow.SelfUse*K;
         Import+=Flow.Import*K;Export+=Flow.Export*K;
+        ChargeKWh+=Flow.ChargeWatts*K;DischargeKWh+=Flow.DischargeWatts*K;
         const double SafeLight=FMath::IsFinite(LightingWatts)?FMath::Max(0.,LightingWatts):0.;
         Lighting+=SafeLight*K;
         const int32 Count=ApplianceWatts?FMath::Clamp(ApplianceCount,0,ApplianceSlots):0;

@@ -10,11 +10,46 @@
 #include "Fonts/FontMeasure.h"
 #include "Fonts/FontCache.h"
 #include "Misc/CommandLine.h"
+#include "GeomTools.h"
+#include "Algo/Reverse.h"
+#include "MapWalls.inl"
 
 namespace
 {
 const FLinearColor Ivory(.94f,.91f,.82f), Muted(.55f,.57f,.57f), Gold(.86f,.69f,.40f), Ink(.018f,.021f,.024f);
 struct FControlHit { FSlateRect Rect; int32 Action; };
+
+// Walkable zones follow the measured wall axes. Open-plan transitions use
+// shared edges; stair landings and rooms with offset walls have concave outlines.
+struct FEnvironmentZone { int32 Room, Floor; FVector2D Label; TArray<FVector2D> Outline; };
+const FEnvironmentZone EnvironmentZones[] = {
+    {2,0,{-1910,9400},{{-2170,9030},{-1630,9030},{-1630,9660},{-2260,9660},{-2260,9356},{-2170,9356}}},
+    {0,0,{-2050,9790},{{-2387,9356},{-2260,9356},{-2260,9660},{-1630,9660},{-1630,10020},{-2470,10020},{-2470,9356}}},
+    {7,0,{-2160,10535},{{-2430,10320},{-2268,10320},{-2268,10464},{-2095,10464},{-2095,10278},{-1885,10278},{-1885,10490},{-1630,10490},{-1630,10730},{-2430,10730}}},
+    {5,0,{-1755,10215},{{-1885,10020},{-1630,10020},{-1630,10490},{-1885,10490}}},
+    {8,0,{-2180,10175},{{-2470,10020},{-1885,10020},{-1885,10278},{-2095,10278},{-2095,10464},{-2268,10464},{-2268,10320},{-2470,10320}}},
+    {1,1,{-2310,9300},{{-2470,9030},{-1903,9030},{-1903,9290},{-2185,9290},{-2185,9550},{-2470,9550}}},
+    {3,1,{-1755,9220},{{-1903,9030},{-1630,9030},{-1630,9370},{-1903,9370}}},
+    {6,1,{-2320,9695},{{-2470,9550},{-2185,9550},{-2185,9849},{-2470,9849}}},
+    {4,1,{-1860,10490},{{-2103,10163},{-1630,10163},{-1630,10730},{-2103,10730}}},
+    {8,1,{-2050,9900},{{-2185,9290},{-1903,9290},{-1903,9595},{-1630,9595},{-1630,10163},{-2103,10163},{-2103,10464},{-2268,10464},{-2268,10163},{-2470,10163},{-2470,9849},{-2185,9849}}}
+};
+FVector2D EnvironmentPoint(FVector2D World)
+{
+    return {325. + (World.Y - 9030.) * .39, 342. + (-1630. - World.X) * .39};
+}
+bool EnvironmentContains(const FEnvironmentZone& Zone, FVector2D Point)
+{
+    bool bInside = false;
+    for (int32 I = 0, J = Zone.Outline.Num() - 1; I < Zone.Outline.Num(); J = I++)
+    {
+        const FVector2D A = EnvironmentPoint(Zone.Outline[I]), B = EnvironmentPoint(Zone.Outline[J]);
+        if ((A.Y > Point.Y) != (B.Y > Point.Y) &&
+            Point.X < A.X + (Point.Y - A.Y) * (B.X - A.X) / (B.Y - A.Y))
+            bInside = !bInside;
+    }
+    return bInside;
+}
 }
 
 class SCourseworkControl : public SLeafWidget
@@ -99,6 +134,7 @@ public:
         if(Mode==8)
         {
             Add(850,119,965,169,520);Add(975,119,1090,169,521);
+            Add(1100,119,1215,169,523);
             if(Owner->GetEnergyPage()==0)
             {
                 for(int32 I=0;I<CourseworkRooms::Count;++I)Add(52,CourseworkRooms::RowY(I),246,CourseworkRooms::RowY(I)+62,110+CourseworkRooms::DisplayOrder[I]);
@@ -106,10 +142,27 @@ public:
                 if(!Owner->IsEnergySuspended())Add(414,736,524,780,522);
                 Add(1330,736,1510,780,503);
             }
-            else if(!Owner->IsSafetyDrillRunning())for(int32 I=0;I<Owner->GetApplianceCount();++I)Add(1300,248+108*I,1505,304+108*I,800+I);
+            else if(Owner->GetEnergyPage()==1&&!Owner->IsSafetyDrillRunning())
+            {
+                for(int32 I=0;I<Owner->GetApplianceCount();++I)Add(1300,248+108*I,1505,304+108*I,800+I);
+            }
+            else if(Owner->GetEnergyPage()==2&&!Owner->IsEnergySuspended())Add(1290,209,1506,259,524);
         }
-        if(Mode==9){Add(48,195,246,242,640);Add(48,247,246,294,641);Add(48,299,246,346,642);}
-        if(Mode==9&&Owner->GetComfortPage()==1){for(int32 I=0;I<CourseworkRooms::Count;++I)Add(52,360+46*I,246,404+46*I,110+CourseworkRooms::DisplayOrder[I]);if(!Owner->IsSafetyDrillRunning()){Add(1050,552,1380,608,652);Add(1300,119,1516,169,653);if(Owner->GetRoomWindowCount(Room)>0){Add(300,552,550,608,650);Add(566,552,816,608,651);Add(300,686,550,738,654);}}}
+        if(Mode==9)
+        {
+            for(int32 I=0;I<4;++I)Add(48,195+52*I,246,242+52*I,640+I);
+            if(Owner->GetComfortPage()==3)
+            {
+                for(int32 I=0;I<2;++I)Add(324+105*I,227,422+105*I,274,880+I);
+                for(int32 I=0;I<3;++I)Add(612+130*I,227,732+130*I,274,882+I);
+                if(!Owner->IsSafetyDrillRunning()&&Owner->GetRoomWindowCount(Room)>0)
+                {
+                    Add(1045,612,1240,664,650);
+                    Add(1260,612,1455,664,651);
+                }
+            }
+        }
+        if(Mode==9&&Owner->GetComfortPage()==1){for(int32 I=0;I<CourseworkRooms::Count;++I)Add(52,405+41*I,246,444+41*I,110+CourseworkRooms::DisplayOrder[I]);if(!Owner->IsSafetyDrillRunning()){Add(1050,552,1380,608,652);Add(1300,119,1516,169,653);if(Owner->GetRoomWindowCount(Room)>0){Add(300,552,550,608,650);Add(566,552,816,608,651);Add(300,686,550,738,654);}}}
         if(Mode==9&&Owner->GetComfortPage()==2&&!Owner->IsSafetyDrillRunning()){Add(1300,119,1516,169,860);for(int32 I=0;I<4;++I)Add(300+260*I,560,540+260*I,632,861+I);}
         if(Mode==9&&Owner->GetComfortPage()==0){SyncTimeDraft();Add(780,725,1070,777,624);Add(1250,725,1460,777,626);for(int32 I=0;I<3;++I)Add(300+128*I,453,420+128*I,501,630+I);if(!Owner->IsSafetyDrillRunning())Add(300,680,550,732,621);}
         if(Mode==1) for(int32 I=0;I<6;++I) Add(300,288+I*64,682,347+I*64,300+I);
@@ -117,7 +170,22 @@ public:
         if(Mode==7){Add(300,585,560,641,!Owner->IsSafetyDrillRunning()?400:Owner->CanFinishSafety()?401:402);if(Owner->GetSafetyState()>=2)Add(300,695,560,751,403);}
         return H;
     }
-    int32 Hit(FVector2D P) const { if(Owner.IsValid()&&Owner->GetPanel()==9&&Owner->GetComfortPage()==0){const float R=FVector2D::Distance(P,FVector2D(930,440));if(R>=140&&R<=258)return 600;}for(const auto& H:Targets()) if(H.Rect.ContainsPoint(P))return H.Action;return INDEX_NONE; }
+    int32 Hit(FVector2D P) const
+    {
+        if(Owner.IsValid()&&Owner->GetPanel()==9)
+        {
+            if(Owner->GetComfortPage()==0)
+            {
+                const float R=FVector2D::Distance(P,FVector2D(930,440));
+                if(R>=140&&R<=258)return 600;
+            }
+            if(Owner->GetComfortPage()==3)
+                for(const auto& Zone:EnvironmentZones)
+                    if(Zone.Floor==EnvironmentFloor&&EnvironmentContains(Zone,P))return 110+Zone.Room;
+        }
+        for(const auto& H:Targets())if(H.Rect.ContainsPoint(P))return H.Action;
+        return INDEX_NONE;
+    }
     void ValueAt(int32 Action,float X)
     {
         if(!Owner.IsValid())return;
@@ -134,7 +202,11 @@ public:
         if(A==4||A==6||A==7||A==8||A==9)Owner->SetPanel(A);
         else if(A==101)Owner->ToggleMap();
         else if(A==100)Owner->SetPanel(0);
-        else if(A>=110&&A<110+CourseworkRooms::Count)Room=A-110;
+        else if(A>=110&&A<110+CourseworkRooms::Count)
+        {
+            Room=A-110;
+            if(Owner->GetPanel()==9&&Owner->GetComfortPage()==3)EnvironmentRoom[EnvironmentFloor]=Room;
+        }
         else if(A==211)Owner->SetRoomLighting(Room,!Owner->IsRoomLightOn(Room),Owner->GetSmartLightingScene()?Owner->GetRoomRestoreBrightness(Room):(Owner->IsRoomLightOn(Room)?Owner->GetRoomBrightness(Room):Owner->GetRoomRestoreBrightness(Room)));
         else if(A==212)Owner->ResetRoomLighting(Room);
         else if(A==213||A==214)Owner->SetAllRoomLighting(A==213);
@@ -143,7 +215,11 @@ public:
         else if(A==700)Owner->SetSmartLightingScene(0);
         else if(A==701||A==702){const int32 Scene=A-700;Owner->SetSmartLightingScene(Owner->GetSmartLightingScene()==Scene?0:Scene);if(A==702)Room=4;}
         else if(A>=610&&A<=613){const float Hours[]={8,12,17,21};Owner->SetDaylightHour(Hours[A-610]);}
-        else if(A>=640&&A<=642)Owner->SelectComfortPage(A-640);
+        else if(A>=640&&A<=643)
+        {
+            Owner->SelectComfortPage(A-640);
+            if(A==643)Room=EnvironmentRoom[EnvironmentFloor];
+        }
         else if(A==650||A==651)Owner->SetRoomWindows(Room,A==650);
         else if(A==652)Owner->ToggleAirflowDisplay();
         else if(A==653)Owner->CloseAllWindows();
@@ -155,6 +231,10 @@ public:
         else if(A==621)Owner->ObserveDaylight();
         else if(A==520||A==521)Owner->SelectEnergyPage(A-520);
         else if(A==522)Owner->ResetEnergyMeter();
+        else if(A==523)Owner->SelectEnergyPage(2);
+        else if(A==524)Owner->ToggleBattery();
+        else if(A==880||A==881){EnvironmentFloor=A-880;Room=EnvironmentRoom[EnvironmentFloor];}
+        else if(A>=882&&A<=884)EnvironmentMetric=A-882;
         else if(A>=800&&A<820)Owner->ToggleAppliance(A-800);
         else if(A==860)Owner->ToggleAutomaticWeather();
         else if(A>=861&&A<=864)Owner->ChooseWeather(A-861);
@@ -400,7 +480,8 @@ public:
                 if(Owner->GetRoomDemandWatts(ID)>0)Box(232,Y+28,3,6,Selected?Ink:Gold);
             }
             Text(308,120,TEXT("家庭能源"),34,Ivory,true);
-            for(int32 I=0;I<2;++I){const float X=850+125.f*I;const bool Active=Owner->GetEnergyPage()==I;CenterText(FSlateRect(X,119,X+115,169),I?TEXT("家电"):TEXT("总览"),18,Active?Ivory:Muted);if(Active)Box(X+12,172,91,2,Gold);}
+            const TCHAR* EnergyPages[]={TEXT("总览"),TEXT("家电"),TEXT("储能")};
+            for(int32 I=0;I<3;++I){const float X=850+125.f*I;const bool Active=Owner->GetEnergyPage()==I;CenterText(FSlateRect(X,119,X+115,169),EnergyPages[I],18,Active?Ivory:Muted);if(Active)Box(X+12,172,91,2,Gold);}
             const int32 Minutes=FMath::FloorToInt(Owner->GetDaylightHour()*60)%1440;
             const FString ClockStr=FString::Printf(TEXT("%02d:%02d  %s"),Minutes/60,Minutes%60,Owner->IsTimeFlowing()?TEXT("流动"):TEXT("固定"));
             const float ClockW=Measure->Measure(ClockStr,FontFor(17)).X;
@@ -434,6 +515,14 @@ public:
                 if(Exporting)FlowLine({Bus,{1326,262},{1326,308}},Flow.Export,Green);
                 else FlowLine({{1326,308},{1326,262},Bus},Flow.Import,Gold);
                 FlowLine({Bus,{897,308}},Flow.Load,Ivory);
+                if(Owner->GetBattery().bEnabled)
+                {
+                    const bool Discharging=Flow.DischargeWatts>.01;
+                    const FVector2D Branch(1090,262), BatteryNode(1090,227);
+                    FlowLine(Discharging?TArray<FVector2D>{BatteryNode,Branch,Bus}:TArray<FVector2D>{Bus,Branch,BatteryNode},
+                        Discharging?Flow.DischargeWatts:Flow.ChargeWatts,Gold);
+                    Text(1103,219,TEXT("电池"),14,Gold);
+                }
                 Box(893,258,8,8,Flow.Load+Flow.Export>.01?Ivory:Idle);
                 const FLinearColor GridColor=Exporting?Green:Importing?Gold:Muted;
                 Box(356,326,3,86,Green);
@@ -455,15 +544,19 @@ public:
                 if(Meter.Load>1e-9)
                 {
                     const float SelfW=FMath::Clamp(float(Meter.SelfUse/Meter.Load),0.f,1.f)*512.f;
+                    const float BatteryW=FMath::Clamp(float(Meter.DischargeKWh/Meter.Load),0.f,1.f)*512.f;
                     const float ImpW=FMath::Clamp(float(Meter.Import/Meter.Load),0.f,1.f)*512.f;
                     if(SelfW>.5f)Box(308,570,SelfW,10,Green);
-                    if(ImpW>.5f)Box(308+SelfW,570,FMath::Min(ImpW,512.f-SelfW),10,Gold);
+                    if(BatteryW>.5f)Box(308+SelfW,570,BatteryW,10,FLinearColor(.51f,.72f,.79f));
+                    if(ImpW>.5f)Box(308+SelfW+BatteryW,570,FMath::Min(ImpW,512.f-SelfW-BatteryW),10,Gold);
                 }
                 PairReadout(308,592,TEXT("光伏自用"),FString::Printf(TEXT("%.3f"),Meter.SelfUse),TEXT("kWh"),Green,Green,false);
                 PairReadout(820,592,TEXT("电网供电"),FString::Printf(TEXT("%.3f"),Meter.Import),TEXT("kWh"),Gold,Gold,true);
                 Line({{308,642},{820,642}},Divider);
                 PairReadout(308,658,TEXT("余电上网"),FString::Printf(TEXT("%.3f"),Meter.Export),TEXT("kWh"),Muted,Green,false);
                 PairReadout(820,658,TEXT("光伏发电"),FString::Printf(TEXT("%.3f"),Meter.Generation),TEXT("kWh"),Muted,Ivory,true);
+                if(Owner->GetBattery().bEnabled||Meter.DischargeKWh>0)
+                    PairReadout(308,694,TEXT("电池供电"),FString::Printf(TEXT("%.3f"),Meter.DischargeKWh),TEXT("kWh"),Muted,FLinearColor(.51f,.72f,.79f),false);
                 Text(886,464,TEXT("分项累计"),16,Muted);
                 RightText(1506,466,TEXT("kWh"),14,Muted,true);
                 for(int32 I=0;I<1+FCourseworkSolarMeter::ApplianceSlots;++I)
@@ -482,6 +575,33 @@ public:
                 const bool CanReset=!Owner->IsEnergySuspended();
                 Text(424,745,TEXT("重置统计"),16,!CanReset?Muted:Hover==522?Gold:Ivory);
                 RightText(1506,745,TEXT("楼层用电分布  →"),16,Owner->IsSafetyDrillRunning()?Muted:Hover==503?Gold:Ivory);
+            }
+            else if(Owner->GetEnergyPage()==2)
+            {
+                const auto& Battery=Owner->GetBattery();
+                const bool Locked=Owner->IsEnergySuspended();
+                const bool Charging=Flow.ChargeWatts>.01,Discharging=Flow.DischargeWatts>.01;
+                const FLinearColor Storage(.51f,.72f,.79f);
+                const TCHAR* State=Locked?TEXT("已暂停"):!Battery.bEnabled?TEXT("未启用"):
+                    Charging?TEXT("光伏充电"):Discharging?TEXT("向住宅供电"):
+                    Battery.StoredKWh>=Battery.CapacityKWh-.00001?TEXT("已充满"):
+                    Battery.StoredKWh<=.00001?TEXT("电量已用尽"):TEXT("待机");
+                Text(308,217,TEXT("家庭电池"),26,Ivory);
+                Rect(1290,209,216,50,!Locked&&Hover==524?Gold:Muted);
+                CenterText(FSlateRect(1290,209,1506,259),Battery.bEnabled?TEXT("停用储能"):TEXT("启用储能"),17,Locked?Muted:Ivory);
+                Text(308,313,TEXT("剩余电量"),17,Muted);
+                MetricReadout(308,352,FString::Printf(TEXT("%.1f"),100.*Battery.StoredKWh/Battery.CapacityKWh),TEXT("%"),55,21,Storage);
+                Box(308,449,525,9,Track);
+                const float Filled=float(Battery.StoredKWh/Battery.CapacityKWh)*525.f;
+                if(Filled>0)Box(308,449,Filled,9,Storage);
+                PairReadout(308,482,TEXT("已储电量"),FString::Printf(TEXT("%.3f / %.1f"),Battery.StoredKWh,Battery.CapacityKWh),TEXT("kWh"),Muted,Ivory,false);
+                Text(962,313,State,19,Charging||Discharging?Storage:Muted);
+                MetricReadout(962,352,FString::Printf(TEXT("%.0f"),Charging?Flow.ChargeWatts:Flow.DischargeWatts),TEXT("W"),55,19,Storage);
+                PairReadout(962,482,TEXT("充放电功率上限"),FString::Printf(TEXT("%.1f"),Battery.LimitWatts/1000.),TEXT("kW"),Muted,Ivory,false);
+                Line({{308,553},{1506,553}},Divider);
+                PairReadout(308,590,TEXT("累计充入"),FString::Printf(TEXT("%.3f"),Meter.ChargeKWh),TEXT("kWh"),Muted,Storage,false);
+                PairReadout(962,590,TEXT("累计供电"),FString::Printf(TEXT("%.3f"),Meter.DischargeKWh),TEXT("kWh"),Muted,Storage,false);
+                Text(308,706,TEXT("模拟估算 · 余电优先充电，发电不足时由电池先补电"),16,Muted);
             }
             else
             {
@@ -528,11 +648,128 @@ public:
             }
             if(!Owner->IsSafetyReady())Text(300,773,TEXT("演练暂不可用"),14,Alert);
         }
+        else if(Mode==9&&Owner->GetComfortPage()==3)
+        {
+            Text(56,205,TEXT("昼夜时间"),21,Hover==640?Ivory:Muted);
+            Text(56,257,TEXT("自然通风"),21,Hover==641?Ivory:Muted);
+            Text(56,309,TEXT("天气"),21,Hover==642?Ivory:Muted);
+            Text(56,361,TEXT("室内环境"),21,Ivory);Box(48,357,3,29,Gold);
+            Text(324,133,TEXT("室内环境"),34,Ivory,true);
+            Text(1300,152,Owner->IsSafetyDrillRunning()?TEXT("模拟估算 · 演练暂停"):TEXT("模拟估算"),16,Muted);
+            const TCHAR* MetricLabels[]={TEXT("温度"),TEXT("相对湿度"),TEXT("PM2.5")};
+            const TCHAR* Units[]={TEXT("°C"),TEXT("%"),TEXT("µg/m³")};
+            auto MetricValue=[](const CourseworkIndoor::FReading& R,int32 Metric)
+            {
+                return Metric==0?R.Temperature:Metric==1?R.RelativeHumidity:R.PM25;
+            };
+            auto ValueText=[&](const CourseworkIndoor::FReading& R,int32 Metric)
+            {
+                const double Value=MetricValue(R,Metric);
+                return Metric==0?FString::Printf(TEXT("%.1f %s"),Value,Units[Metric])
+                    :FString::Printf(TEXT("%.0f %s"),Value,Units[Metric]);
+            };
+            auto Filter=[&](FSlateRect R,const TCHAR* Label,int32 Action,bool Selected)
+            {
+                Rect(R.Left,R.Top,R.Right-R.Left,R.Bottom-R.Top,Selected||Hover==Action?Gold:Muted);
+                CenterText(R,Label,16,Selected?Ivory:Muted);
+            };
+            for(int32 I=0;I<2;++I)
+                Filter(FSlateRect(324+105*I,227,422+105*I,274),I?TEXT("二楼"):TEXT("一楼"),880+I,EnvironmentFloor==I);
+            for(int32 I=0;I<3;++I)
+                Filter(FSlateRect(612+130*I,227,732+130*I,274),MetricLabels[I],882+I,EnvironmentMetric==I);
+            const double Low[]={18.,35.,0.},High[]={33.,90.,65.};
+            const FLinearColor Cool(.17f,.40f,.48f),Middle(.27f,.35f,.36f),Warm(.63f,.36f,.20f);
+            auto Shade=[&](double Value)
+            {
+                const double Ratio=FMath::Clamp((Value-Low[EnvironmentMetric])/(High[EnvironmentMetric]-Low[EnvironmentMetric]),0.,1.);
+                return Ratio<.5?FMath::Lerp(Cool,Middle,Ratio*2.):FMath::Lerp(Middle,Warm,(Ratio-.5)*2.);
+            };
+            static const TArray<TArray<FVector2D>> ZoneTriangles=[]
+            {
+                TArray<TArray<FVector2D>> Result;
+                for(const auto& Zone:EnvironmentZones)
+                {
+                    TArray<FVector2D> Outline;
+                    for(const auto World:Zone.Outline)Outline.Add(EnvironmentPoint(World));
+                    TArray<FVector2D>& Triangles=Result.AddDefaulted_GetRef();
+                    if(!FGeomTools2D::TriangulatePoly(Triangles,Outline))
+                    {
+                        Algo::Reverse(Outline);
+                        Triangles.Reset();
+                        FGeomTools2D::TriangulatePoly(Triangles,Outline);
+                    }
+                }
+                return Result;
+            }();
+            Box(325,342,663,328,FLinearColor(.052f,.064f,.069f));
+            for(int32 I=0;I<UE_ARRAY_COUNT(EnvironmentZones);++I)
+            {
+                const auto& Zone=EnvironmentZones[I];
+                if(Zone.Floor!=EnvironmentFloor||ZoneTriangles[I].IsEmpty())continue;
+                FLinearColor Color=Shade(MetricValue(Owner->GetIndoorEnvironment(Zone.Room),EnvironmentMetric));
+                if(Zone.Room!=Room&&Hover==110+Zone.Room)Color=FMath::Lerp(Color,Ivory,.10f);
+                TArray<FSlateVertex> Vertices;
+                TArray<SlateIndex> Indices;
+                Vertices.Reserve(ZoneTriangles[I].Num());
+                Indices.Reserve(ZoneTriangles[I].Num());
+                const FColor Fill=Color.ToFColor(true);
+                for(const auto P:ZoneTriangles[I])
+                {
+                    Indices.Add(Vertices.Num());
+                    Vertices.Add(FSlateVertex::Make<ESlateVertexRounding::Disabled>(
+                        G.GetAccumulatedRenderTransform(),FVector2f(O+P*S),FVector2f(.5f,.5f),Fill));
+                }
+                FSlateDrawElement::MakeCustomVerts(Out,Layer+1,FSlateApplication::Get().GetRenderer()->GetResourceHandle(*White),
+                    Vertices,Indices,nullptr,0,0);
+            }
+            for(const auto& Wall:MapWalls)if(int32(Wall[0])==EnvironmentFloor)
+                Line({EnvironmentPoint({Wall[1],Wall[2]}),EnvironmentPoint({Wall[3],Wall[4]})},Ink,2);
+            for(const auto& Zone:EnvironmentZones)if(Zone.Floor==EnvironmentFloor)
+            {
+                if(Zone.Room==Room)
+                {
+                    TArray<FVector2D> Border;
+                    for(const auto P:Zone.Outline)Border.Add(EnvironmentPoint(P));
+                    Border.Add(EnvironmentPoint(Zone.Outline[0]));
+                    Line(MoveTemp(Border),Gold,1.5f);
+                }
+                const auto Label=EnvironmentPoint(Zone.Label);
+                CenterText(FSlateRect(Label.X-55,Label.Y-14,Label.X+55,Label.Y+14),
+                    Zone.Room==8?TEXT("走廊楼梯"):CourseworkRooms::Get(Zone.Room).Name,16,Ivory);
+            }
+            for(int32 I=0;I<28;++I)
+                Box(325+8*I,708,8,7,Shade(FMath::Lerp(Low[EnvironmentMetric],High[EnvironmentMetric],I/27.)));
+            Text(325,725,FString::Printf(TEXT("%.0f %s"),Low[EnvironmentMetric],Units[EnvironmentMetric]),14,Muted);
+            Text(498,725,FString::Printf(TEXT("%.0f %s"),High[EnvironmentMetric],Units[EnvironmentMetric]),14,Muted);
+            const auto Indoor=Owner->GetIndoorEnvironment(Room),Outdoor=Owner->GetOutdoorEnvironment();
+            Text(1045,322,CourseworkRooms::Get(Room).Name,27,Ivory);
+            Text(1320,332,Owner->GetWeatherName(),17,Muted);
+            Text(1250,390,TEXT("室内"),16,Ivory);Text(1372,390,TEXT("室外"),16,Muted);
+            for(int32 I=0;I<3;++I)
+            {
+                const float Y=434+48*I;
+                Text(1045,Y,MetricLabels[I],17,EnvironmentMetric==I?Gold:Muted);
+                Text(1250,Y,ValueText(Indoor,I),18,Ivory);
+                Text(1372,Y,ValueText(Outdoor,I),18,Muted);
+            }
+            Line({{1045,580},{1455,580}},FLinearColor(.4f,.42f,.44f,.36f));
+            const int32 Windows=Owner->GetRoomWindowCount(Room);
+            if(Windows>0&&!Owner->IsSafetyDrillRunning())
+            {
+                Filter(FSlateRect(1045,612,1240,664),TEXT("打开窗户"),650,false);
+                Filter(FSlateRect(1260,612,1455,664),TEXT("关闭窗户"),651,false);
+            }
+            if(Windows>0)
+                Text(1045,690,FString::Printf(TEXT("已开 %d / %d 扇窗"),Owner->GetRoomOpenWindowCount(Room),Windows),16,Muted);
+            else
+                Text(1045,690,TEXT("该区域无直接外窗"),16,Muted);
+        }
         else if(Mode==9&&Owner->GetComfortPage()==1)
         {
             Text(56,205,TEXT("昼夜时间"),21,Hover==640?Ivory:Muted);
             Text(56,257,TEXT("自然通风"),21,Ivory);Box(48,253,3,29,Gold);Text(56,309,TEXT("天气"),21,Hover==642?Ivory:Muted);
-            for(int32 I=0;I<CourseworkRooms::Count;++I){const int32 ID=CourseworkRooms::DisplayOrder[I];const float Y=360+46.f*I;const bool Selected=Room==ID;if(Selected)Box(52,Y,194,44,Ivory);else if(Hover==110+ID)Box(52,Y,194,44,FLinearColor(1,1,1,.045f));const auto& R=CourseworkRooms::Get(ID);Text(68,Y+3,R.Name,16,Selected?Ink:Muted);Text(68,Y+27,R.Floor,11,Selected?Ink:Muted);}
+            Text(56,361,TEXT("室内环境"),21,Hover==643?Ivory:Muted);
+            for(int32 I=0;I<CourseworkRooms::Count;++I){const int32 ID=CourseworkRooms::DisplayOrder[I];const float Y=405+41.f*I;const bool Selected=Room==ID;if(Selected)Box(52,Y,194,39,Ivory);else if(Hover==110+ID)Box(52,Y,194,39,FLinearColor(1,1,1,.045f));const auto& R=CourseworkRooms::Get(ID);Text(68,Y+3,R.Name,16,Selected?Ink:Muted);Text(68,Y+24,R.Floor,11,Selected?Ink:Muted);}
             const auto& R=CourseworkRooms::Get(Room);const int32 Count=Owner->GetRoomWindowCount(Room),Opened=Owner->GetRoomOpenWindowCount(Room);const bool Locked=Owner->IsSafetyDrillRunning(),Cross=Owner->HasRoomCrossFlow(Room);const float Strength=Owner->GetRoomVentilation(Room);
             Text(300,197,R.Name,34,Ivory,true);
             Text(300,338,Locked?TEXT("演练优先"):Cross?TEXT("对流通风"):Opened?TEXT("局部换气"):Strength>.03f?TEXT("间接换气"):TEXT("尚未开窗"),34,Ivory,true);
@@ -550,6 +787,7 @@ public:
         else if(Mode==9&&Owner->GetComfortPage()==2)
         {
             Text(56,205,TEXT("昼夜时间"),21,Hover==640?Ivory:Muted);Text(56,257,TEXT("自然通风"),21,Hover==641?Ivory:Muted);Text(56,309,TEXT("天气"),21,Ivory);Box(48,305,3,29,Gold);
+            Text(56,361,TEXT("室内环境"),21,Hover==643?Ivory:Muted);
             const bool Locked=Owner->IsSafetyDrillRunning(),Auto=Owner->IsAutomaticWeather();
             Text(300,197,TEXT("天气"),34,Ivory,true);
             Rect(1300,119,216,50,!Locked&&(Auto||Hover==860)?Gold:Muted);CenterText(FSlateRect(1300,119,1516,169),Auto?TEXT("自动变化  ✓"):TEXT("自动变化"),17,Locked?Muted:Auto?Gold:Ivory);
@@ -574,6 +812,7 @@ public:
         {
             SyncTimeDraft();const bool Locked=Owner->IsSafetyDrillRunning();
             Text(56,205,TEXT("昼夜时间"),21,Ivory);Box(48,201,3,29,Gold);Text(56,257,TEXT("自然通风"),21,Hover==641?Ivory:Muted);Text(56,309,TEXT("天气"),21,Hover==642?Ivory:Muted);
+            Text(56,361,TEXT("室内环境"),21,Hover==643?Ivory:Muted);
             Text(300,197,TEXT("昼夜"),34,Ivory,true);
             const int32 Current=FMath::FloorToInt(Owner->GetDaylightHour()*60+.0001f)%1440;
             Text(300,300,FString::Printf(TEXT("当前 %02d:%02d"),Current/60,Current%60),19,Muted);
@@ -625,6 +864,8 @@ public:
 private:
     TWeakObjectPtr<ACourseworkHUD> Owner;
     int32 Hover=INDEX_NONE,Drag=INDEX_NONE;
+    int32 EnvironmentFloor=0, EnvironmentMetric=0;
+    int32 EnvironmentRoom[2]={0,1};
     mutable int32 DraftRevision=INDEX_NONE;
     mutable float DraftHour=12;
     mutable float DraftMinutes=24;

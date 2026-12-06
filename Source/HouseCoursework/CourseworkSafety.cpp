@@ -94,6 +94,7 @@ FString ACourseworkHUD::GetSafetyStatus()const
 void ACourseworkHUD::TriggerKitchenAlarm()
 {
     if(IsSafetyDrillRunning()||!IsSafetyReady())return;
+    LeaveOverview();
     SafetySavedSmartScene=SmartLightingScene;
     SafetySavedFixtureOverrides=SmartFixtureOverrides;
     SafetySavedFixtureRestore.Empty();

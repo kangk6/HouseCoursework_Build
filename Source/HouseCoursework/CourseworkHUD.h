@@ -3,6 +3,7 @@
 #include "CourseworkRooms.h"
 #include "CourseworkClock.h"
 #include "CourseworkSolarModel.h"
+#include "CourseworkIndoorEnvironment.h"
 #include "CourseworkWeatherModel.h"
 #include "GameFramework/HUD.h"
 #include "CourseworkKitchenIncident.h"
@@ -10,6 +11,7 @@
 class UCourseworkOverlay;
 class UStaticMeshComponent;
 class ACharacter;
+class ACameraActor;
 
 UCLASS()
 class HOUSECOURSEWORK_API ACourseworkHUD : public AHUD
@@ -65,6 +67,8 @@ public:
     void OpenEnergyMap();
     const FCourseworkSolarFlow& GetSolarFlow()const{return SolarFlow;}
     const FCourseworkSolarMeter& GetSolarMeter()const{return SolarMeter;}
+    const FCourseworkBattery& GetBattery() const { return Battery; }
+    void ToggleBattery() { if (!IsEnergySuspended()) Battery.bEnabled = !Battery.bEnabled; }
     bool ResetEnergyMeter();
     double GetLightingEnergyKWh()const{return SolarMeter.Lighting;}
     double GetApplianceEnergyKWh(int32 Index)const{return SolarMeter.GetApplianceKWh(Index);}
@@ -84,7 +88,7 @@ public:
     bool IsApplianceOn(int32 Index)const;
     bool ToggleAppliance(int32 Index);
     int32 GetEnergyPage()const{return EnergyPage;}
-    void SelectEnergyPage(int32 Page){EnergyPage=FMath::Clamp(Page,0,1);}
+    void SelectEnergyPage(int32 Page){EnergyPage=FMath::Clamp(Page,0,2);}
     void ChooseWeather(int32 Kind);
     void ToggleAutomaticWeather();
     bool IsAutomaticWeather()const{return Weather.Automatic;}
@@ -96,7 +100,9 @@ public:
 
 
     int32 GetComfortPage()const{return ComfortPage;}
-    void SelectComfortPage(int32 Page){if(ComfortPage!=FMath::Clamp(Page,0,2)){ComfortPage=FMath::Clamp(Page,0,2);++TimeEditorRevision;}}
+    void SelectComfortPage(int32 Page){if(ComfortPage!=FMath::Clamp(Page,0,3)){ComfortPage=FMath::Clamp(Page,0,3);++TimeEditorRevision;}}
+    const CourseworkIndoor::FReading& GetOutdoorEnvironment() const { return OutdoorEnvironment; }
+    CourseworkIndoor::FReading GetIndoorEnvironment(int32 Room) const { return IndoorRooms[CourseworkRooms::Clamp(Room)].Read(); }
     int32 GetTimeEditorRevision()const{return TimeEditorRevision;}
     bool IsStartupCovered()const{return bStartupCover;}
     int32 GetRoomWindowCount(int32 Room)const;
@@ -151,10 +157,37 @@ public:
     FVector GetResidentPosition() const;
 
     void ToggleMap();
+    void ToggleOverview();
+    bool IsOverviewActive() const { return bOverviewActive; }
+    int32 GetOverviewSection() const { return OverviewSection; }
     int32 GetPlayerFloor() const;
     int32 GetMapFloor() const { return SelectedMapFloor; }
     void SelectMapFloor(int32 Floor);
 private:
+    TWeakObjectPtr<ACameraActor> OverviewCamera;
+    TWeakObjectPtr<AActor> OverviewPreviousView;
+    TWeakObjectPtr<APawn> OverviewPawn;
+    FRotator OverviewPreviousRotation = FRotator::ZeroRotator;
+    FRotator OverviewRotation = FRotator::ZeroRotator;
+    double OverviewDistance = 0.;
+    bool bOverviewActive = false;
+    bool bOverviewPawnInputEnabled = false;
+    int32 OverviewSection = 0;
+    TArray<TWeakObjectPtr<UPrimitiveComponent>> OverviewHiddenParts;
+    TWeakObjectPtr<AActor> OverviewSectionFloor;
+    void LeaveOverview(bool bRestoreView = true);
+    void TickOverview();
+    void ToggleOverviewTopView();
+    void ZoomOverview(float Delta);
+    void ToggleOverviewAirflow();
+    void UpdateOverviewCamera();
+    void TickOverviewAcceptance();
+    void ShowOverviewExterior();
+    void ShowOverviewUpperFloor();
+    void ShowOverviewGroundFloor();
+    void SetOverviewSection(int32 Section);
+    void ClearOverviewSection();
+    void TickOverviewSectionAcceptance();
     float OriginalTsrHistoryPercentage=-1.f;
     uint32 OriginalTsrHistoryPriority=0;
     struct FSavedRenderCVar { const TCHAR* Name=nullptr; float Original=0.f, Applied=0.f; uint32 Priority=0; };
@@ -204,8 +237,15 @@ private:
     UPROPERTY() TObjectPtr<class ACourseworkRain> RainEffect;
     void InitializeSolar();
     void TickSolar(float DeltaSeconds);
+    void TickIndoorEnvironment(float DeltaSeconds);
+    void TickIndoorAcceptance();
+    void TickStorageAcceptance();
+    CourseworkIndoor::FRoomAir IndoorRooms[CourseworkRooms::Count];
+    CourseworkIndoor::FReading OutdoorEnvironment = CourseworkIndoor::Outdoor(12., 0., 0.);
+    double IndoorElapsed = 0.;
     FCourseworkSolarFlow SolarFlow;
     FCourseworkSolarMeter SolarMeter;
+    FCourseworkBattery Battery;
     struct FSolarPanel{FVector Center,Normal;FQuat Rotation;};
     TArray<FSolarPanel> SolarPanels;
     UPROPERTY() TObjectPtr<AActor> SolarInstallation;
