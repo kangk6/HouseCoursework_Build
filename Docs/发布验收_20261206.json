@@ -1,0 +1,110 @@
+{
+  "version": "v0.24.0-lighting-final",
+  "date": "2026-12-06",
+  "compiled_source_commit": "4af473cac635ee9e1ac111f144e75beb2d12e8bf",
+  "binary_sha256": "1C3D68F9F0625D2675576116B61832F8905B4F1588EE1D320209CA5813235AED",
+  "content_changed": false,
+  "asset_manifest_changed": false,
+  "minimum_average_fps": 25,
+  "runs": [
+    {
+      "case": "day",
+      "report": "Final/day/route_day_1080.json",
+      "average_fps": 29.216,
+      "p95_ms": 40.017,
+      "max_frame_ms": 56.969,
+      "frames_over_100ms": 0,
+      "frames": 1623,
+      "foreground_frames": 1623,
+      "benchmark_eligible": true,
+      "passed_stops": 47,
+      "exit_code": 0,
+      "exit_code_evidence": "check_walkthrough_visible.ps1 validates direct core process ExitCode before saving this passing summary",
+      "log_closed": true,
+      "mt_access_detector_mentions": 0,
+      "other_ensure_lines": [
+        "[2026.12.06-00.19.15:207][ 83]LogOutputDevice: Error: Ensure condition failed: oldValue == newValue  [File:D:\\build\\++UE5\\Sync\\Engine\\Source\\Runtime\\Core\\Private\\HAL\\ThreadingBase.cpp] [Line: 311]"
+      ]
+    },
+    {
+      "case": "rain",
+      "report": "Final/rain/route_rain_1080.json",
+      "average_fps": 29.377,
+      "p95_ms": 39.676,
+      "max_frame_ms": 46.467,
+      "frames_over_100ms": 0,
+      "frames": 1632,
+      "foreground_frames": 1632,
+      "benchmark_eligible": true,
+      "passed_stops": 47,
+      "exit_code": 0,
+      "exit_code_evidence": "check_walkthrough_visible.ps1 validates direct core process ExitCode before saving this passing summary",
+      "log_closed": true,
+      "mt_access_detector_mentions": 0,
+      "other_ensure_lines": [
+        "[2026.12.06-00.20.34:192][ 89]LogOutputDevice: Error: Ensure condition failed: oldValue == newValue  [File:D:\\build\\++UE5\\Sync\\Engine\\Source\\Runtime\\Core\\Private\\HAL\\ThreadingBase.cpp] [Line: 311]"
+      ]
+    },
+    {
+      "case": "night",
+      "report": "Final/night_repeat1/route_night_1080.json",
+      "average_fps": 33.188,
+      "p95_ms": 34.939,
+      "max_frame_ms": 42.122,
+      "frames_over_100ms": 0,
+      "frames": 1840,
+      "foreground_frames": 1840,
+      "benchmark_eligible": true,
+      "passed_stops": 47,
+      "exit_code": 0,
+      "exit_code_evidence": "check_walkthrough_visible.ps1 validates direct core process ExitCode before saving this passing summary",
+      "log_closed": true,
+      "mt_access_detector_mentions": 0,
+      "other_ensure_lines": []
+    },
+    {
+      "case": "fire",
+      "report": "Final/fire_final/route_fire_1080.json",
+      "average_fps": 28.607,
+      "p95_ms": 40.986,
+      "max_frame_ms": 71.41,
+      "frames_over_100ms": 0,
+      "frames": 1616,
+      "foreground_frames": 1616,
+      "benchmark_eligible": true,
+      "passed_stops": 47,
+      "exit_code": 0,
+      "exit_code_evidence": "check_walkthrough_visible.ps1 validates direct core process ExitCode before saving this passing summary",
+      "log_closed": true,
+      "mt_access_detector_mentions": 0,
+      "other_ensure_lines": [
+        "[2026.12.06-00.34.57:711][ 84]LogOutputDevice: Error: Ensure condition failed: oldValue == newValue  [File:D:\\build\\++UE5\\Sync\\Engine\\Source\\Runtime\\Core\\Private\\HAL\\ThreadingBase.cpp] [Line: 311]"
+      ]
+    }
+  ],
+  "manual_check": {
+    "log_closed": true,
+    "mt_access_detector_mentions": 0,
+    "exit_code": null,
+    "isolated_profile": "codex_round4_visual_20261206",
+    "fixed_noon_logged": true,
+    "screenshots": [
+      "kitchen_fixed12_01.jpg",
+      "kitchen_fixed12_00.jpg",
+      "kitchen_fixed12_01_return.jpg"
+    ],
+    "observation": "No previous large reverse-brightening jump in fridge/hood/sink at fixed noon 1%-0%-1%. Actual slider drag reached 100% and 0%; intermediate animation not video-certified."
+  },
+  "accepted_known_issue": {
+    "report": "Final/fire_repeat/route_fire_1080.json",
+    "description": "One foreground fire attempt stopped at living (13th stop), blocked by Character_2147482118/CollisionCylinder for 16.01 seconds. Later independent fire run passed 47/47 including resident gathering; failure retained, not dismissed as focus interference.",
+    "disposition": "User explicitly accepted release without fixing this occurrence on 2026-12-06."
+  },
+  "limitations": [
+    "No actual manual rain/midnight/corridor/mirror reinspection this turn; prior offscreen evidence remains separately scoped.",
+    "Only one valid night foreground run this turn; other focus-ineligible night attempts do not count as valid repeats.",
+    "Performance qualified does not mean all bugs eliminated; NPC/player collision case requires narrow review.",
+    "Mirror pilot not enabled; static mirror limitation unchanged."
+  ],
+  "evidence_directory": "Saved/Acceptance/LightingRound4Foreground20261206"
+}
