@@ -287,6 +287,7 @@ void ACourseworkHUD::ApplySmartLighting()
 
 FString ACourseworkHUD::GetSmartLightingStatus()const
 {
+    if(SmartLightingScene==1&&SmartManualRooms.Num()>=CourseworkRooms::Count)return TEXT("已手动接管");
     if(SmartLightingScene==1)return NeedsNightLighting()?TEXT("沿途引路已开启"):TEXT("等待天黑");
     if(SmartLightingScene==2&&(SmartFixtureOverrides.Contains(StudyDesk)||SmartManualRooms.Contains(4)))return TEXT("已手动接管");
     if(SmartLightingScene==2)return bSmartReadingOccupied?TEXT("正在补光"):TEXT("等待靠近书桌");
@@ -294,6 +295,7 @@ FString ACourseworkHUD::GetSmartLightingStatus()const
 }
 FString ACourseworkHUD::GetSmartLightingDetail()const
 {
+    if(SmartLightingScene==1&&SmartManualRooms.Num()>=CourseworkRooms::Count)return TEXT("保留你的灯光调整，退出场景后恢复日常配置");
     if(SmartLightingScene==1)
     {
         if(!NeedsNightLighting())return TEXT("白天暂停引路，保留日常照明配置");

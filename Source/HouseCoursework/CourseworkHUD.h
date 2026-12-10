@@ -80,6 +80,7 @@ public:
     float GetApplianceWatts()const;
     float GetHouseholdWatts()const{return GetTotalWatts()+GetApplianceWatts();}
     float GetRoomDemandWatts(int32 Room)const;
+    float GetRoomDemandRatedWatts(int32 Room)const;
     int32 GetApplianceCount()const{return Appliances.Num();}
     FString GetApplianceName(int32 Index)const;
     FString GetApplianceStatus(int32 Index)const;

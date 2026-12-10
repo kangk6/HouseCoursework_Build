@@ -97,6 +97,7 @@ FString ACourseworkHUD::GetApplianceStatus(int32 I)const
 }
 float ACourseworkHUD::GetApplianceWatts()const{float W=0;for(int32 I=0;I<Appliances.Num();++I)W+=GetAppliancePower(I);return W;}
 float ACourseworkHUD::GetRoomDemandWatts(int32 Room)const{float W=GetRoomWatts(Room);for(int32 I=0;I<Appliances.Num();++I)if(Appliances[I].Room==Room)W+=GetAppliancePower(I);return W;}
+float ACourseworkHUD::GetRoomDemandRatedWatts(int32 Room)const{float W=GetRoomRatedWatts(Room);for(int32 I=0;I<Appliances.Num();++I)if(Appliances[I].Room==Room)W+=Appliances[I].Watts;return FMath::Max(1.f,W);}
 bool ACourseworkHUD::ToggleAppliance(int32 I)
 {
     if(!Appliances.IsValidIndex(I)||IsSafetyDrillRunning())return false;

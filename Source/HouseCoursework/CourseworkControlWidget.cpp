@@ -286,7 +286,7 @@ public:
         if(Owner->GetPanel()==6)
         {
             if(E.GetKey()==EKeys::Up||E.GetKey()==EKeys::Down){Room=CourseworkRooms::DisplayOrder[(CourseworkRooms::DisplayIndex(Room)+CourseworkRooms::Count+(E.GetKey()==EKeys::Down?1:-1))%CourseworkRooms::Count];Invalidate(EInvalidateWidgetReason::Paint);return FReply::Handled();}
-            if(E.GetKey()==EKeys::Left||E.GetKey()==EKeys::Right){if(Owner->IsRoomLightOn(Room))Owner->SetRoomLighting(Room,true,Owner->GetRoomBrightness(Room)+(E.GetKey()==EKeys::Right?.05f:-.05f));Invalidate(EInvalidateWidgetReason::Paint);return FReply::Handled();}
+            if(E.GetKey()==EKeys::Left||E.GetKey()==EKeys::Right){if(Owner->IsRoomLightOn(Room)){const float Next=FMath::Clamp(Owner->GetRoomBrightness(Room)+(E.GetKey()==EKeys::Right?.05f:-.05f),0.f,1.f);Owner->SetRoomLighting(Room,Next>0.f,Next);}Invalidate(EInvalidateWidgetReason::Paint);return FReply::Handled();}
             if(E.GetKey()==EKeys::Enter){Owner->SetRoomLighting(Room,!Owner->IsRoomLightOn(Room),Owner->GetSmartLightingScene()?Owner->GetRoomRestoreBrightness(Room):Owner->GetRoomBrightness(Room));Invalidate(EInvalidateWidgetReason::Paint);return FReply::Handled();}
         }
         return FReply::Unhandled();
@@ -523,7 +523,7 @@ public:
                         Discharging?Flow.DischargeWatts:Flow.ChargeWatts,Gold);
                     Text(1103,219,TEXT("电池"),14,Gold);
                 }
-                Box(893,258,8,8,Flow.Load+Flow.Export>.01?Ivory:Idle);
+                Box(893,258,8,8,Flow.Load+Flow.Export+Flow.ChargeWatts>.01?Ivory:Idle);
                 const FLinearColor GridColor=Exporting?Green:Importing?Gold:Muted;
                 Box(356,326,3,86,Green);
                 Text(374,324,TEXT("屋顶光伏"),16,Muted);

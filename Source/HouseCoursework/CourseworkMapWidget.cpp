@@ -179,7 +179,7 @@ public:
                 {
                     const FVector2D D=Path[J]-Path[J-1];const float Length=D.Size();if(Length<3)continue;
                     const FVector2D Dir=D/Length,Side(-Dir.Y,Dir.X);
-                    const float Phase=FMath::Fmod(Owner->GetWorld()->GetTimeSeconds()*(18+32*Power/Owner->GetRoomRatedWatts(I)),32.f);
+                    const float Phase=FMath::Fmod(Owner->GetWorld()->GetTimeSeconds()*FMath::Clamp(18.f+32.f*Power/Owner->GetRoomDemandRatedWatts(I),18.f,50.f),32.f);
                     for(float T=Phase;T<Length;T+=32.f){const FVector2D P=Path[J-1]+Dir*T;Line({P-Dir*3-Side*2,P,P-Dir*3+Side*2},C,1.2f,Layer+7);}
                 }
                 Box(End-FVector2D(3),{6,6},C,Layer+7);
