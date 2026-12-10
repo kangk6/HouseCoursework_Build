@@ -1,0 +1,147 @@
+{
+  "date": "2026-12-10",
+  "version": "v0.25.0-comfort-team-update",
+  "compiled_source_commit": "2b8ee7c5c48a6ce42b0f6c338a81b28c2f1cb1d6",
+  "candidate_sha256": "9585DD8DFA45B7838E6629EBAFB773CBE8A4D77872FD8340B768686137A26F83",
+  "functional_suites": [
+    {
+      "mode": "overview",
+      "checks": 18,
+      "report": "overview_1080.json",
+      "sha256": "98D75CE28EB08E1F06310FDFAB347AAB7551A7D7D4232FDC7FA43C523E95BD2C"
+    },
+    {
+      "mode": "overview_section",
+      "checks": 21,
+      "report": "overview_section_1080.json",
+      "sha256": "8A609943CCC1371B223AAA8A504C9B5779E6C884CD6CECC5BBF7E31BB0C1E2F4"
+    },
+    {
+      "mode": "storage",
+      "checks": 14,
+      "report": "storage_1080.json",
+      "sha256": "8E4C43DF9BA790A8B535F83DA8A84156A479864D362C423844E60BB5B7D9F14D"
+    },
+    {
+      "mode": "indoor",
+      "checks": 11,
+      "report": "indoor_1080.json",
+      "sha256": "E56FF8745380B6C000C34D4D401CA9D00FA470B42183A8D7AAA98349304AB926"
+    },
+    {
+      "mode": "smart_lighting",
+      "checks": 60,
+      "report": "smart_lighting_1080.json",
+      "sha256": "3BE54DD9B1BA58C01519E10657DD0A69A19DAEB1F62193C5E827A8E2225E2199"
+    },
+    {
+      "mode": "energy",
+      "checks": 39,
+      "report": "energy_1080.json",
+      "sha256": "0F279F2EB148F7F9B828D2C57ADD4B2DDB253BB7EBE191A2BF01E070889EAEED"
+    },
+    {
+      "mode": "solar",
+      "checks": 39,
+      "report": "solar_1080.json",
+      "sha256": "0F279F2EB148F7F9B828D2C57ADD4B2DDB253BB7EBE191A2BF01E070889EAEED"
+    },
+    {
+      "mode": "household_weather",
+      "checks": 44,
+      "report": "household_weather_1080.json",
+      "sha256": "47F55D9AAF8FAD1D05CB385967D4A6789C0525C9BA6BE38E8BD40A88490B2B22"
+    },
+    {
+      "mode": "drill_restore",
+      "checks": 244,
+      "report": "drill_restore_1080.json",
+      "sha256": "D45141F4F26719D973A570EE1A2D0B4D5CDB753F1D2404A770B616B25E315B1D"
+    }
+  ],
+  "functional_checks": 490,
+  "runs": [
+    {
+      "case": "day",
+      "report": "Foreground\\day_repeat2\\route_day_1080.json",
+      "frames": 1779,
+      "foreground_frames": 1779,
+      "benchmark_eligible": true,
+      "average_fps": 32.116,
+      "p95_ms": 36.283,
+      "max_frame_ms": 57.216,
+      "frames_over_100ms": 0,
+      "passed_stops": 47,
+      "exit_code": 0,
+      "log_closed": true,
+      "handled_ensures": []
+    },
+    {
+      "case": "rain",
+      "report": "Foreground\\rain\\route_rain_1080.json",
+      "frames": 1787,
+      "foreground_frames": 1787,
+      "benchmark_eligible": true,
+      "average_fps": 32.289,
+      "p95_ms": 35.934,
+      "max_frame_ms": 46.228,
+      "frames_over_100ms": 0,
+      "passed_stops": 47,
+      "exit_code": 0,
+      "log_closed": true,
+      "handled_ensures": [
+        "[2026.12.10-05.38.02:250][106]LogOutputDevice: Error: Ensure condition failed: oldValue == newValue  [File:D:\\build\\++UE5\\Sync\\Engine\\Source\\Runtime\\Core\\Private\\HAL\\ThreadingBase.cpp] [Line: 311] "
+      ]
+    },
+    {
+      "case": "night",
+      "report": "Foreground\\night\\route_night_1080.json",
+      "frames": 2050,
+      "foreground_frames": 2050,
+      "benchmark_eligible": true,
+      "average_fps": 37.233,
+      "p95_ms": 34.012,
+      "max_frame_ms": 69.862,
+      "frames_over_100ms": 0,
+      "passed_stops": 47,
+      "exit_code": 0,
+      "log_closed": true,
+      "handled_ensures": []
+    },
+    {
+      "case": "fire",
+      "report": "Foreground\\fire\\route_fire_1080.json",
+      "frames": 1704,
+      "foreground_frames": 1704,
+      "benchmark_eligible": true,
+      "average_fps": 30.153,
+      "p95_ms": 38.772,
+      "max_frame_ms": 233.057,
+      "frames_over_100ms": 1,
+      "passed_stops": 47,
+      "exit_code": 0,
+      "log_closed": true,
+      "handled_ensures": []
+    }
+  ],
+  "manual_ui": {
+    "observed": [
+      "关闭帮助",
+      "Tab进入控制面板",
+      "鼠标切换绿色页与储能页",
+      "储能启用后按钮与状态变化",
+      "Esc返回漫游",
+      "V进入完整住宅总览"
+    ],
+    "profile": "manual_release_20261210",
+    "log_closed": true
+  },
+  "normal_lighting_save_unchanged": true,
+  "limits": [
+    "火警路线有1帧233.057ms尖峰；平均帧率达标不保证每帧平稳。",
+    "雨天退出日志有1条已处理的渲染线程断言，退出码为0；不宣称日志无告警。",
+    "首轮晴天前台帧不完整，另一次启动脚本失败；均保留为无效尝试，不计入正式通过。",
+    "正常模式仅抽查帮助关闭、Tab开关、绿色分页、储能启用与V总览；请求1280x720，桌面DPI截图为2564x1504，不作为原生720p布局认证。",
+    "沿用静态镜面反射及教学模拟模型；此次不等同于逐一人工复测全部家具。"
+  ]
+}
