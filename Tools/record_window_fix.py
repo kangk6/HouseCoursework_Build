@@ -1,7 +1,7 @@
 """Bind the final window tests to the exact local candidate; keep historical evidence separate."""
 from pathlib import Path
 import hashlib,json,subprocess
-repo=Path('D:/HouseCoursework');e=repo/'Docs/WindowMechanicsFix/Final';game=Path('D:/HouseCoursework_TabFinal/Windows')
+repo=Path('D:/HouseCoursework');e=repo/'Docs/WindowMechanicsFix/Final';game=Path('D:/HouseCoursework_Team/Artifacts/ClockFoundation/Windows')
 def sha(p):
  with p.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
 def read(p):return json.loads(p.read_text(encoding='utf-8-sig'))

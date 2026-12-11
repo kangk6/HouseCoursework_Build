@@ -1,4 +1,4 @@
-param([string]$GameRoot='D:\HouseCoursework_TabFinal\Windows',[string]$EvidenceRoot='D:\HouseCoursework\Docs\Ventilation\Final',[int[]]$Heights=@(720,1080))
+﻿param([string]$GameRoot='D:\HouseCoursework_Team\Artifacts\ClockFoundation\Windows',[string]$EvidenceRoot='D:\HouseCoursework_Team\Docs\Ventilation\Final',[int[]]$Heights=@(720,1080))
 $ErrorActionPreference='Stop'
 New-Item -ItemType Directory -Force -Path $EvidenceRoot|Out-Null
 $saved=Join-Path $GameRoot 'HouseCoursework\Saved'

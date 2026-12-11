@@ -1,0 +1,37 @@
+{
+  "date": "2026-12-11",
+  "formal_version_unchanged": "v0.25.0-comfort-team-update",
+  "game_source_config_content_and_binaries_unchanged": true,
+  "verified_unchanged_files": 3225,
+  "missing_generated_crash_report_config_count": 1,
+  "obsolete_directories_removed_from_workspace": 43,
+  "old_media_removed_from_workspace": 3884,
+  "recycled_media_logical_bytes": 7240410196,
+  "cleanup_method": "Windows Recycle Bin; no explicit empty-bin action",
+  "disk_free_increase_bytes": 39005077504,
+  "original_animation_audio_files_preserved_in_team_SourceAssets": 15,
+  "kept_versions": [
+    "v0.7.0-comfort-lighting",
+    "v0.8.0-tab-refined"
+  ],
+  "kept_candidate": "Artifacts/ClockFoundation",
+  "kept_rollback": "before-comfort-team-update-20261210",
+  "post_cleanup_runtime_checks": [
+    {
+      "mode": "startup",
+      "checks": 1
+    },
+    {
+      "mode": "storage",
+      "checks": 14
+    },
+    {
+      "mode": "overview_section",
+      "checks": 21
+    }
+  ],
+  "formal_launcher_visually_confirmed": true,
+  "normal_lighting_save_unchanged": true,
+  "tool_changes": "Updated obsolete project paths; visible foreground route runner; verified publisher with CheckOnly; current documentation and release metadata; no game-code refactor",
+  "verification_scope": "File hashes and scoped startup/storage/section runs. Existing four-scene foreground certification remains valid for the unchanged EXE; no new full-scene FPS claim."
+}

@@ -1,4 +1,4 @@
-param([string]$GameRoot='D:\HouseCoursework_TabFinal\Windows',
+﻿param([string]$GameRoot='D:\HouseCoursework_Team\Artifacts\ClockFoundation\Windows',
       [string]$RunName='paired',[string[]]$Order=@('legacy','cached'))
 $ErrorActionPreference='Stop'
 $repo=Split-Path $PSScriptRoot -Parent

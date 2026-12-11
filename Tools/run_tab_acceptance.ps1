@@ -1,4 +1,4 @@
-﻿param([string]$GameRoot='D:\HouseCoursework_TabFinal\Windows',[string]$EvidenceRoot='D:\HouseCoursework\Docs\WholeHouseLighting',[string[]]$Modes=@('control','lighting','ui','map'))
+﻿param([string]$GameRoot='D:\HouseCoursework_Team\Artifacts\ClockFoundation\Windows',[string]$EvidenceRoot='D:\HouseCoursework_Team\Docs\WholeHouseLighting',[string[]]$Modes=@('control','lighting','ui','map'))
 $ErrorActionPreference='Stop'
 New-Item -ItemType Directory -Path $EvidenceRoot -Force | Out-Null
 $saved=Join-Path $GameRoot 'HouseCoursework\Saved'

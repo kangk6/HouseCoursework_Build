@@ -1,5 +1,5 @@
-﻿param([string]$GameRoot='D:\HouseCoursework_TabFinal\Windows',
-      [string]$EvidenceRoot='D:\HouseCoursework\Saved\Acceptance\SmartLighting',
+﻿param([string]$GameRoot='D:\HouseCoursework_Team\Artifacts\ClockFoundation\Windows',
+      [string]$EvidenceRoot='D:\HouseCoursework_Team\Saved\Acceptance\SmartLighting',
       [int[]]$Heights=@(720,1080),[ValidateSet('D3D11','D3D12')][string]$Renderer='D3D11')
 $ErrorActionPreference='Stop'
 New-Item -ItemType Directory -Force -Path $EvidenceRoot | Out-Null

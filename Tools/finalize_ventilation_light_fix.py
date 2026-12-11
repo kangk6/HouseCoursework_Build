@@ -3,7 +3,7 @@ import datetime, hashlib, json, pathlib, shutil
 repo=pathlib.Path(__file__).resolve().parent.parent
 root=repo/'Docs/VentilationLightFix/Final'
 prior=repo/'Docs/Ventilation/Final'
-exe=pathlib.Path('D:/HouseCoursework_TabFinal/Windows/HouseCoursework/Binaries/Win64/HouseCoursework.exe')
+exe=pathlib.Path('D:/HouseCoursework_Team/Artifacts/ClockFoundation/Windows/HouseCoursework/Binaries/Win64/HouseCoursework.exe')
 def read(name):return json.loads((root/name).read_text(encoding='utf-8-sig'))
 def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
 fresh=[]

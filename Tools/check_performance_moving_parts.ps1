@@ -1,4 +1,4 @@
-param([string]$GameRoot='D:\HouseCoursework_TabFinal\Windows')
+﻿param([string]$GameRoot='D:\HouseCoursework_Team\Artifacts\ClockFoundation\Windows')
 $ErrorActionPreference='Stop'
 $output=Join-Path (Split-Path $PSScriptRoot -Parent) 'Docs\LightingPerformance\moving_parts'
 New-Item -ItemType Directory -Path $output -Force|Out-Null

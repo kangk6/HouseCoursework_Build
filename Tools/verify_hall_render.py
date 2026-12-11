@@ -5,8 +5,8 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 p=argparse.ArgumentParser()
-p.add_argument('--root',default='D:/HouseCoursework/Docs/HallLightingFix/Final')
-p.add_argument('--game',default='D:/HouseCoursework_TabFinal/Windows')
+p.add_argument('--root',default='D:/HouseCoursework_Team/Docs/HallLightingFix/Final')
+p.add_argument('--game',default='D:/HouseCoursework_Team/Artifacts/ClockFoundation/Windows')
 p.add_argument('--reviewed',action='store_true',help='Only after separately inspecting the generated images')
 a=p.parse_args();root=Path(a.root);game=Path(a.game)
 def sha(path):

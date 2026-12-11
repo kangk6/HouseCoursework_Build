@@ -1,7 +1,7 @@
-param([string]$EvidenceRoot='D:\HouseCoursework\Docs\Ventilation\Final')
+﻿param([string]$EvidenceRoot='D:\HouseCoursework_Team\Docs\Ventilation\Final')
 $ErrorActionPreference='Stop'
 New-Item -ItemType Directory -Force -Path $EvidenceRoot|Out-Null
-$prior='D:\HouseCoursework\Docs\DaylightSmoothing\Final'
+$prior='D:\HouseCoursework_Team\Docs\DaylightSmoothing\Final'
 foreach($f in Get-ChildItem -LiteralPath $prior -Filter '*.json'){
  if(!(Test-Path -LiteralPath (Join-Path $EvidenceRoot $f.Name))){Copy-Item -LiteralPath $f.FullName -Destination $EvidenceRoot}
 }

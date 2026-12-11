@@ -1,5 +1,5 @@
 import unreal, json, pathlib
-out=pathlib.Path('D:/HouseCoursework/Saved/LampBugAudit');out.mkdir(exist_ok=True)
+out=pathlib.Path('D:/HouseCoursework_Team/Saved/LampBugAudit');out.mkdir(exist_ok=True)
 unreal.EditorLoadingAndSavingUtils.load_map('/Game/HouseFurniture/Maps/Demo_01_Night')
 rows=[]
 for a in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors():

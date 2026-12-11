@@ -7,4 +7,4 @@ for a in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_
         p,e,r=unreal.SystemLibrary.get_component_bounds(c)
         if -2600<p.x<-1500 and 9000<p.y<10800 and 50<p.z<540:
             rows.append({'actor':a.get_actor_label(),'component':c.get_name(),'mesh':c.static_mesh.get_name(),'center':[p.x,p.y,p.z],'extent':[e.x,e.y,e.z]})
-pathlib.Path('D:/HouseCoursework/Saved/BaseRoomBounds.json').write_text(json.dumps(rows,indent=2))
+pathlib.Path('D:/HouseCoursework_Team/Saved/BaseRoomBounds.json').write_text(json.dumps(rows,indent=2))

@@ -47,6 +47,6 @@ for actor in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_le
             mats.append({'source':src.get_path_name(),'controlled':dst.get_path_name() if dst else None})
     p=actor.get_actor_location()
     report.append({'actor':actor.get_name(),'position':[p.x,p.y,p.z],'materials':mats})
-out=pathlib.Path('D:/HouseCoursework/Docs/WholeHouseLighting')
+out=pathlib.Path('D:/HouseCoursework_Team/Docs/WholeHouseLighting')
 out.mkdir(parents=True,exist_ok=True)
 (out/'fixture_materials.json').write_text(json.dumps(report,indent=2),encoding='utf-8')

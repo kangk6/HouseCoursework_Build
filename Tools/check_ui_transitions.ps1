@@ -1,5 +1,5 @@
-param([string]$GameRoot='D:\HouseCoursework_TabFinal\Windows',
-      [string]$EvidenceRoot='D:\HouseCoursework\Docs\BugAudit20261017\Final')
+﻿param([string]$GameRoot='D:\HouseCoursework_Team\Artifacts\ClockFoundation\Windows',
+      [string]$EvidenceRoot='D:\HouseCoursework_Team\Docs\BugAudit20261017\Final')
 $ErrorActionPreference='Stop'
 New-Item -ItemType Directory -Force -Path $EvidenceRoot|Out-Null
 $saved=Join-Path $GameRoot 'HouseCoursework\Saved'

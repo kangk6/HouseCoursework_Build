@@ -8,7 +8,7 @@ walk_tracks.json 是已校准的 UE 坐标骨骼采样，包含派生姿态，�
 
 需要重新烘焙时，先编译 Editor 目标，再用 UE 5.3 的 Python 命令行运行本目录 bake.py。它创建或更新 /Game/Coursework/ResidentMocap 内的行走动画、行走混合空间与两个起步转身动画。
 
-需要从原始动作重新重定向时，使用装有 numpy、scipy 的 Python，执行 `python retarget_walk.py <Harper原始harper-brisk-linear.glb路径>`。目标 GLB 来自现有角色资源，源文件获取记录见旧工程 SourceAssets/ResidentBrisk/RESOURCE.md。该步骤会重写本目录 walk_tracks.json；重新烘焙并实际预览后才可更新团队资源包。
+需要从原始动作重新重定向时，使用装有 numpy、scipy 的 Python，执行 `python retarget_walk.py <Harper原始harper-brisk-linear.glb路径>`。目标 GLB 来自现有角色资源，维护机输入与获取记录位于当前工程 SourceAssets/ResidentBrisk/RESOURCE.md。该步骤会重写本目录 walk_tracks.json；重新烘焙并实际预览后才可更新团队资源包。
 
 姿态校准扣除了来源骨架与目标骨架之间的固定躯干倾斜，保留小幅周期摆动。手部根据当前西服躯干蒙皮的截面外廓确定全周期避让余量，再以稳定的肘部方向和统一手腕角度约定重建手臂，避免逐帧启停修正。`audit_tracks.py <同一GLB路径>`检查最终采样（包括循环衔接帧）的躯干方向、手部外廓间距、各肢体相邻帧转角与角加速度，结果见 clearance_report.json。该外廓检查不包含所有衣物自碰撞，不能替代原生多角度预览。
 

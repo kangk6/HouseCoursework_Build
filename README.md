@@ -20,19 +20,19 @@ Unreal Engine 5.3.2 计算机图形学课程项目。当前团队起点为 v0.17
 2. 下载仓库：
 
    ```powershell
-   git clone https://github.com/kangk6/HouseCoursework_Build.git
-   cd HouseCoursework_Build
+   git clone https://github.com/kangk6/HouseCoursework_Build.git D:\HouseCoursework_Team
+   cd D:\HouseCoursework_Team
    ```
 
-3. GitHub 工程放在：`D:\HouseCoursework_Build`，
+3. GitHub 工程放在：`D:\HouseCoursework_Team`，
 
-   网盘里的四个 ZIP 放在：`D:\HouseCoursework_Assets`，**不要解压**。
+   网盘清单中的全部 **9 个 ZIP** 放在：`D:\HouseCoursework_TeamAssets`，**不要解压**。
 
    然后关闭 UE，打开  `powershell`粘贴下面的命令：
 
    ```
-   cd D:\HouseCoursework_Build
-   .\Team\Import-Assets.ps1 -PackageDirectory "D:\HouseCoursework_Assets"
+   cd D:\HouseCoursework_Team
+   .\Team\Import-Assets.ps1 -PackageDirectory "D:\HouseCoursework_TeamAssets"
    ```
 
    看到 **`Import complete`** 就表示资源导入成功。
@@ -71,7 +71,17 @@ Unreal Engine 5.3.2 计算机图形学课程项目。当前团队起点为 v0.17
 .\build_windows.ps1 -EngineRoot "D:\epic\UE_5.3"
 ```
 
-运行包默认生成到本目录的 `Artifacts`，通过组内网盘分发。`Tools` 中还保留维护者的高级验收脚本，其中部分默认路径沿用维护机目录，运行前检查参数；首次使用按本 README 操作即可。
+运行包默认生成到本目录的 `Artifacts/ClockFoundation/Windows`，通过组内网盘分发。当前功能验收使用 `Tools/check_clock_foundation.ps1`，前台路线验收使用 `Tools/check_walkthrough_audit.ps1 -Foreground`；前台测试时保持住宅窗口在前台。两者均可指定 `-GameRoot` 和 `-EvidenceRoot`。
+
+`Tools` 中其他验收和资源生成脚本保留历史轮次的阈值与用途，不能把旧报告当作当前程序的验收。人物动作的原始输入保留在维护机工程的 `SourceAssets`，不提交公开仓库。
+
+维护者完成验收后，使用统一的代码发布入口；先加 `-CheckOnly` 核对，不替换程序：
+
+```powershell
+.\Tools\publish_current_package.ps1 -Version "v0.25.0-comfort-team-update" -Candidate "D:\HouseCoursework_Team\Artifacts\ClockFoundation\Windows" -EvidenceRoot "D:\HouseCoursework_Team\Saved\Acceptance\TeamRelease20261210" -Destination "D:\HouseCoursework_Build" -CheckOnly
+```
+
+实际发布须有匹配源码的版本标签、干净工作区、同一候选的功能与前台验收记录，并关闭住宅程序。该入口只替换 EXE 和匹配调试文件；资源发生变化时需要重新烘焙和验收。
 
 ## 公开仓库边界
 

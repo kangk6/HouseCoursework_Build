@@ -33,4 +33,4 @@ for a in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_
    unreal.MaterialEditingLibrary.update_material_instance(copied)
    unreal.EditorAssetLibrary.save_loaded_asset(copied)
    report.append({'original':mat.get_path_name(),'controlled':copied.get_path_name()})
-pathlib.Path('D:/HouseCoursework/Saved/ControlledMaterials.json').write_text(json.dumps(report,indent=2))
+pathlib.Path('D:/HouseCoursework_Team/Saved/ControlledMaterials.json').write_text(json.dumps(report,indent=2))

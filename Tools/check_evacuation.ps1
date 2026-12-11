@@ -1,5 +1,5 @@
-﻿param([string]$GameRoot='D:\HouseCoursework_TabFinal\Windows',
-      [string]$EvidenceRoot='D:\HouseCoursework\Docs\Evacuation',
+﻿param([string]$GameRoot='D:\HouseCoursework_Team\Artifacts\ClockFoundation\Windows',
+      [string]$EvidenceRoot='D:\HouseCoursework_Team\Docs\Evacuation',
       [string[]]$Modes=@('ground','upper','blocked'))
 $ErrorActionPreference='Stop'
 New-Item -ItemType Directory -Force -Path $EvidenceRoot|Out-Null

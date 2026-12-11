@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$GameRoot='D:\HouseCoursework_Team\Artifacts\ClockFoundation\Windows',
     [string]$EvidenceRoot='D:\HouseCoursework_Team\Saved\Acceptance\WalkthroughAudit\Final',
     [ValidateSet('day','rain','night','fire')][string[]]$Scenarios=@('day','rain','night','fire'),
@@ -26,7 +26,7 @@ foreach($scenario in $Scenarios){
     if(!$CaptureScreenshots){$arguments+='-HouseNoRouteScreenshots'}
     if($scenario -eq 'night' -and $CaptureScreenshots){$arguments+='-HouseSmartNightRoute'}
     $arguments+=$ExtraArguments
-    $process=Start-Process -FilePath (Join-Path $GameRoot 'HouseCoursework.exe') -ArgumentList $arguments -WindowStyle Hidden -PassThru
+    $process=Start-Process -FilePath $inner -ArgumentList $arguments -WindowStyle $(if($Foreground){'Normal'}else{'Hidden'}) -PassThru
     $timedOut=$false
     while(!$process.WaitForExit(1000)){
         if($watch.Elapsed.TotalSeconds -gt 240){

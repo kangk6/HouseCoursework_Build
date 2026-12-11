@@ -1,6 +1,6 @@
 """Read-only geometry/material audit of hallway fixtures and authored ON variants."""
 import unreal, json, pathlib
-out = pathlib.Path('D:/HouseCoursework/Saved/HallLampAudit')
+out = pathlib.Path('D:/HouseCoursework_Team/Saved/HallLampAudit')
 out.mkdir(exist_ok=True)
 unreal.EditorLoadingAndSavingUtils.load_map('/Game/HouseFurniture/Maps/Demo_01_Night')
 rows = []

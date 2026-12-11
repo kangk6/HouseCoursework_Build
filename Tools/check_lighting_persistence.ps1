@@ -1,4 +1,4 @@
-﻿param([string]$GameRoot='D:\HouseCoursework_TabFinal\Windows',[string]$EvidenceRoot='')
+﻿param([string]$GameRoot='D:\HouseCoursework_Team\Artifacts\ClockFoundation\Windows',[string]$EvidenceRoot='')
 $ErrorActionPreference='Stop'
 $root=if($EvidenceRoot){$EvidenceRoot}else{Join-Path (Split-Path $PSScriptRoot -Parent) 'Docs\LightingSave'}
 New-Item -ItemType Directory -Path $root -Force|Out-Null

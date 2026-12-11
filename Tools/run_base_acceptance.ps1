@@ -1,4 +1,4 @@
-﻿param([string]$GameRoot='D:\HouseCoursework_Build\Windows',[string]$EvidenceRoot='D:\HouseCoursework\Docs\BaseAcceptance',[string[]]$Modes=@('furniture','route','ui','map','idle'),[switch]$NightLighting,[ValidateSet('D3D11','D3D12')][string]$Renderer='D3D11')
+﻿param([string]$GameRoot='D:\HouseCoursework_Build\Windows',[string]$EvidenceRoot='D:\HouseCoursework_Team\Docs\BaseAcceptance',[string[]]$Modes=@('furniture','route','ui','map','idle'),[switch]$NightLighting,[ValidateSet('D3D11','D3D12')][string]$Renderer='D3D11')
 $ErrorActionPreference='Stop'
 New-Item -ItemType Directory -Force -Path $EvidenceRoot|Out-Null
 $saved=Join-Path $GameRoot 'HouseCoursework\Saved'

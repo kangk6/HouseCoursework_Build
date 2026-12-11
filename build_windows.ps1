@@ -1,6 +1,6 @@
 ﻿param(
     [string]$EngineRoot = 'D:\epic\UE_5.3',
-    [string]$OutputDirectory = (Join-Path $PSScriptRoot 'Artifacts'),
+    [string]$OutputDirectory = (Join-Path $PSScriptRoot 'Artifacts\ClockFoundation'),
     [switch]$SkipCook
 )
 $ErrorActionPreference = 'Stop'

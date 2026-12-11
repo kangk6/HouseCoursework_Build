@@ -26,7 +26,7 @@ $before=if(Test-Path -LiteralPath $normal){(Get-FileHash -LiteralPath $normal).H
 $started=Get-Date
 $arguments=@(('-HouseTest='+$Mode),('-HouseLightingProfile=clock_'+[guid]::NewGuid().ToString('N')),'-HouseTypography=4','-RenderOffscreen','-d3d12','-windowed',('-ResX='+[int][Math]::Round($Height*16/9)),('-ResY='+$Height),'-ForceRes','-unattended',('-abslog='+(Join-Path $EvidenceRoot ($Mode+'_'+$Height+'.log'))))
 $arguments+=$ExtraArguments
-$process=Start-Process -FilePath (Join-Path $GameRoot 'HouseCoursework.exe') -ArgumentList $arguments -WindowStyle Hidden -PassThru
+$process=Start-Process -FilePath (Join-Path $GameRoot 'HouseCoursework\Binaries\Win64\HouseCoursework.exe') -ArgumentList $arguments -WindowStyle Hidden -PassThru
 while(!$process.WaitForExit(1000)){
     if(((Get-Date)-$started).TotalSeconds -gt $(if($Mode -eq 'day_cycle'){450}else{300})){Stop-Process -Id $process.Id;throw "$Mode timed out"}
 }

@@ -1,7 +1,7 @@
 """Distinguish checks on the published baseline from checks on the menu patch."""
 import hashlib,json
 from pathlib import Path
-repo=Path('D:/HouseCoursework');root=repo/'Docs/BugAudit20261017';base=root/'Baseline';final=root/'Final';game=Path('D:/HouseCoursework_TabFinal/Windows')
+repo=Path('D:/HouseCoursework');root=repo/'Docs/BugAudit20261017';base=root/'Baseline';final=root/'Final';game=Path('D:/HouseCoursework_Team/Artifacts/ClockFoundation/Windows')
 def read(path):return json.loads(path.read_text(encoding='utf-8-sig'))
 def sha(path):
     with path.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()

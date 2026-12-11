@@ -18,4 +18,4 @@ for src in sources:
  unreal.EditorAssetLibrary.save_loaded_asset(mesh)
  out.append({'source':src,'duplicate':dst,'transparent_sections_no_opaque_shadow':changes})
 assert out,'No translucent sections found'
-pathlib.Path('D:/HouseCoursework/Saved/DaylightWindowPrepared.json').write_text(json.dumps(out,indent=2),encoding='utf-8')
+pathlib.Path('D:/HouseCoursework_Team/Saved/DaylightWindowPrepared.json').write_text(json.dumps(out,indent=2),encoding='utf-8')
